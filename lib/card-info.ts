@@ -19,3 +19,14 @@ export function stockHint(stock: number | null): string | null {
   if (stock === null || stock <= 0 || stock > LOW_STOCK_THRESHOLD) return null
   return stock === 1 ? "Última unidade" : `Últimas ${stock} unidades`
 }
+
+/**
+ * Linha de reputação do vendedor no card: "99% positivas · 12 avaliações", "3 avaliações" (poucas demais para o percentual),
+ * "Vendedor novo" (sem nenhuma venda) ou "Sem avaliações ainda" (já vendeu, ninguém avaliou). Só o que o banco sabe.
+ */
+export function sellerReputationLine(card: { positivePct: number | null; ratingCount: number; seller: { sales: number } }): string {
+  const reviews = `${card.ratingCount.toLocaleString("pt-BR")} ${card.ratingCount === 1 ? "avaliação" : "avaliações"}`
+  if (card.positivePct !== null) return `${card.positivePct}% positivas · ${reviews}`
+  if (card.ratingCount > 0) return reviews
+  return card.seller.sales === 0 ? "Vendedor novo" : "Sem avaliações ainda"
+}

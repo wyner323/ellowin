@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { positivePercent, stockHint } from "@/lib/card-info"
+import { positivePercent, sellerReputationLine, stockHint } from "@/lib/card-info"
 
 describe("positivePercent", () => {
   it("esconde com poucas avaliações", () => {
@@ -29,5 +29,21 @@ describe("stockHint", () => {
     expect(stockHint(6)).toBeNull()
     expect(stockHint(0)).toBeNull()
     expect(stockHint(null)).toBeNull()
+  })
+})
+
+describe("sellerReputationLine", () => {
+  const seller = (sales: number) => ({ sales })
+  it("mostra o percentual só com avaliações suficientes e sempre com a contagem", () => {
+    expect(sellerReputationLine({ positivePct: 99, ratingCount: 2210, seller: seller(2380) })).toBe("99% positivas · 2.210 avaliações")
+    expect(sellerReputationLine({ positivePct: 100, ratingCount: 5, seller: seller(9) })).toBe("100% positivas · 5 avaliações")
+  })
+  it("poucas avaliações: só a contagem, no singular quando é uma", () => {
+    expect(sellerReputationLine({ positivePct: null, ratingCount: 1, seller: seller(3) })).toBe("1 avaliação")
+    expect(sellerReputationLine({ positivePct: null, ratingCount: 4, seller: seller(8) })).toBe("4 avaliações")
+  })
+  it("sem avaliação: vendedor novo (nenhuma venda) ou ainda sem avaliações (já vendeu)", () => {
+    expect(sellerReputationLine({ positivePct: null, ratingCount: 0, seller: seller(0) })).toBe("Vendedor novo")
+    expect(sellerReputationLine({ positivePct: null, ratingCount: 0, seller: seller(2) })).toBe("Sem avaliações ainda")
   })
 })
