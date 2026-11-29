@@ -103,6 +103,12 @@ export const categories: Category[] = [
 /** Categorias na barra do cabeçalho (as demais ficam em /catalogo, no menu do celular e no rodapé): 10 links não cabem. */
 export const HEADER_CATEGORY_SLUGS = ['contas', 'moedas', 'gift-cards', 'boosting']
 
+/**
+ * Itens da barra do cabeçalho, na ordem em que aparecem. Separada de HEADER_CATEGORY_SLUGS de propósito: aquela lista também decide
+ * quais categorias vazias seguem no Google e no sitemap; ter um link no menu não deve indexar uma página sem anúncio.
+ */
+export const HEADER_NAV_SLUGS = ['contas', 'moedas', 'gift-cards', 'recargas', 'boosting']
+
 export const listings: Listing[] = [
   {
     id: 'l1',

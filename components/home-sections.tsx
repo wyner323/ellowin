@@ -2,13 +2,13 @@ import Image from 'next/image'
 import Link from 'next/link'
 import {
   Clock,
-  Headphones,
+  Check,
   Lock,
+  Package,
   Scale,
   Search,
   TrendingUp,
   Undo2,
-  Wallet,
   type LucideIcon,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -211,63 +211,56 @@ export async function FeaturedListings() {
 }
 
 const steps = [
-  {
-    icon: Lock,
-    title: 'Você paga com segurança',
-    description:
-      'O valor fica retido na Ellowin. O vendedor é avisado do pedido, mas não recebe nada ainda.',
-  },
-  {
-    icon: Headphones,
-    title: 'O vendedor entrega',
-    description:
-      'A entrega acontece pelo chat do pedido, com prazo definido no anúncio e suporte acompanhando.',
-  },
-  {
-    icon: Wallet,
-    title: 'Você confirma e ele recebe',
-    description:
-      'Só depois da sua confirmação o valor cai na carteira do vendedor. Se algo der errado, abre-se disputa.',
-  },
+  { icon: Search, title: 'Escolha um anúncio', description: 'Veja vendedor, avaliações e prazo antes de pagar.' },
+  { icon: Lock, title: 'Pague com saldo', description: 'O valor fica em custódia na Ellowin; o vendedor ainda não recebe nada.' },
+  { icon: Package, title: 'Receba a entrega', description: 'Automática, ou dentro do prazo que o vendedor informou no anúncio.' },
+  { icon: Check, title: 'Confira e confirme', description: 'Só então o vendedor recebe. Algo errado? Abra uma disputa.' },
 ]
 
 export function HowItWorks() {
   return (
-    <section
-      id="como-funciona"
-      className="border-y border-border bg-muted/40 py-14"
-    >
+    <section id="como-funciona" className="border-y border-border bg-muted/40 py-12">
       <div className="mx-auto w-full max-w-6xl px-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <h2 className="text-2xl font-bold sm:text-3xl">Como funciona</h2>
+          <h2 className="text-2xl font-bold sm:text-3xl">Como comprar</h2>
           <div className="relative h-24 w-24 shrink-0 sm:h-28 sm:w-28">
-            <Image
-              src="/images/mascote/ello-sorrindo.png"
-              alt=""
-              fill
-              sizes="112px"
-              className="object-contain"
-            />
+            <Image src="/images/mascote/ello-sorrindo.png" alt="" fill sizes="112px" className="object-contain" />
           </div>
         </div>
-        <div className="mt-8 grid gap-5 md:grid-cols-3">
+        <ol className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {steps.map((step, index) => (
-            <div
+            <li
               key={step.title}
-              className="group flex flex-col gap-3 rounded-xl border border-border bg-card p-6 transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-lg"
+              className="group relative flex flex-col gap-2 rounded-xl border border-border bg-card p-5 transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-lg"
             >
-              <span className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-transform duration-300 group-hover:scale-110 group-hover:rotate-6">
-                <step.icon className="size-5" aria-hidden="true" />
+              <span className="absolute top-3 right-4 font-display text-2xl font-bold text-secondary" aria-hidden="true">
+                {index + 1}
               </span>
-              <h3 className="text-base font-semibold">
-                {index + 1}. {step.title}
-              </h3>
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                {step.description}
-              </p>
-            </div>
+              <step.icon className="size-6 text-primary" aria-hidden="true" />
+              <h3 className="text-sm font-semibold">{step.title}</h3>
+              <p className="text-sm leading-relaxed text-muted-foreground">{step.description}</p>
+            </li>
           ))}
+        </ol>
+      </div>
+    </section>
+  )
+}
+
+/** Convite para vender, entre "Como comprar" e a explicação dos níveis: o vendedor sabe que a porta é aqui. */
+export function SellBand() {
+  return (
+    <section className="mx-auto w-full max-w-6xl px-4 py-10" aria-label="Vender na Ellowin">
+      <div className="flex flex-col gap-4 rounded-2xl border border-border bg-gradient-to-r from-primary/20 to-card p-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-1">
+          <h2 className="text-lg font-bold">Tem estoque para vender?</h2>
+          <p className="text-sm text-muted-foreground">
+            Cadastre sua loja, peça aprovação nas categorias restritas e comece a anunciar.
+          </p>
         </div>
+        <Button render={<Link href="/vender" />} size="lg" className="shrink-0">
+          Quero vender
+        </Button>
       </div>
     </section>
   )

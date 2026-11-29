@@ -135,7 +135,7 @@ export default async function JogoPage({
                 filters={filters}
                 attributeFields={attributeFields}
               />
-              <ListingResults result={result} filters={filters} basePath={`/jogos/${slug}`} />
+              <ListingResults result={result} filters={filters} basePath={`/jogos/${slug}`} attributeFields={attributeFields} />
             </div>
           ) : (
             <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed border-border p-10 text-center">

@@ -1,9 +1,10 @@
 import Link from "next/link"
-import { SearchX } from "lucide-react"
+import { SearchX, X } from "lucide-react"
 import { Pagination } from "@/components/pagination"
 import { ProductCard } from "@/components/marketplace/product-card"
 import { Button } from "@/components/ui/button"
-import { SORT_OPTIONS, activeFilterCount, filtersToParams, scopeHref, type ListingFilters } from "@/lib/listing-filters"
+import type { AttributeField } from "@/lib/game-attributes"
+import { SORT_OPTIONS, activeFilterChips, activeFilterCount, filtersToParams, scopeHref, type ListingFilters } from "@/lib/listing-filters"
 import { cn } from "@/lib/utils"
 import type { ListingPage } from "@/lib/marketplace"
 
@@ -18,6 +19,7 @@ export function ListingResults({
   query,
   category,
   gridClass = "grid gap-5 sm:grid-cols-2 xl:grid-cols-3",
+  attributeFields = [],
 }: {
   result: ListingPage
   filters: ListingFilters
@@ -25,10 +27,13 @@ export function ListingResults({
   query?: string
   category?: string
   gridClass?: string
+  /** Campos do jogo da página (só /jogos/[slug]): dão o nome legível dos chips de atributo. */
+  attributeFields?: AttributeField[]
 }) {
   const { cards, realTotal, demoTotal, page, pages } = result
   const clearHref = scopeHref(basePath, { q: query, categoria: category })
   const filtered = activeFilterCount(filters) > 0
+  const chips = activeFilterChips(filters, attributeFields)
 
   return (
     <div className="flex flex-col gap-5">
@@ -61,6 +66,28 @@ export function ListingResults({
           })}
         </nav>
       </div>
+
+      {chips.length > 0 ? (
+        <ul aria-label="Filtros ativos" className="flex flex-wrap items-center gap-2">
+          {chips.map((chip) => (
+            <li key={chip.key}>
+              <Link
+                href={scopeHref(basePath, { q: query, categoria: category, ...filtersToParams(chip.without) })}
+                aria-label={`Remover filtro: ${chip.label}`}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-secondary px-3 text-xs font-medium text-secondary-foreground transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                {chip.label}
+                <X className="size-3" aria-hidden="true" />
+              </Link>
+            </li>
+          ))}
+          <li>
+            <Link href={clearHref} className="px-1 text-xs font-medium text-primary underline-offset-4 hover:underline">
+              Limpar tudo
+            </Link>
+          </li>
+        </ul>
+      ) : null}
 
       {cards.length === 0 ? (
         <div className="flex flex-col items-center gap-4 rounded-xl border border-border bg-card px-6 py-14 text-center">

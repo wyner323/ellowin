@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { ChevronDown } from "lucide-react"
 import { GameIcon } from "@/components/games/game-icon"
 
 /**
@@ -27,8 +28,9 @@ export function GamesMenu({
 
   return (
     <div className="group relative">
-      <Link href={href} className={className}>
+      <Link href={href} className={`${className ?? ""} inline-flex items-center gap-1`}>
         {label}
+        <ChevronDown className="size-3.5" aria-hidden="true" />
       </Link>
       <div className="invisible absolute top-full left-0 z-50 pt-2 opacity-0 transition-opacity duration-150 group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
         <div className="w-[32rem] max-w-[90vw] rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-lg">

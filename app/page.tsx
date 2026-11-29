@@ -7,6 +7,7 @@ import {
   GuaranteeStrip,
   Hero,
   HowItWorks,
+  SellBand,
   TrustSection,
 } from '@/components/home-sections'
 import { serializeJsonLd } from '@/lib/product-jsonld'
@@ -27,6 +28,7 @@ export default function HomePage() {
         <CategoryGrid />
         <GameStrip />
         <HowItWorks />
+        <SellBand />
         <TrustSection />
       </main>
       <SiteFooter />

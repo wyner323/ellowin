@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { Search, ShieldCheck } from 'lucide-react'
 import { eq } from 'drizzle-orm'
-import { HEADER_CATEGORY_SLUGS, categories } from '@/lib/catalog'
+import { HEADER_NAV_SLUGS, categories } from '@/lib/catalog'
 import { db } from '@/lib/db'
 import { sellerApplication, user as userTable } from '@/lib/db/schema'
 import { getListedGames } from '@/lib/market-stats'
@@ -72,11 +72,17 @@ export async function SiteHeader() {
             type="search"
             name="q"
             placeholder="Busque por jogo, conta, moedas ou gift card"
-            className="h-10 pl-9"
+            className="h-10 pr-10 pl-9"
             aria-label="Buscar anúncios"
             aria-keyshortcuts="/"
             title="Atalho: tecla /"
           />
+          <kbd
+            aria-hidden="true"
+            className="pointer-events-none absolute right-3 hidden rounded-md border border-border bg-card px-1.5 text-[0.7rem] font-semibold text-muted-foreground lg:inline-block"
+          >
+            /
+          </kbd>
           <SearchShortcut />
           <SearchSuggestions />
         </form>
@@ -139,8 +145,8 @@ export async function SiteHeader() {
         >
           Jogos
         </Link>
-        {categories
-          .filter((category) => HEADER_CATEGORY_SLUGS.includes(category.slug))
+        {HEADER_NAV_SLUGS.map((slug) => categories.find((c) => c.slug === slug))
+          .filter((category): category is (typeof categories)[number] => Boolean(category))
           .map((category) =>
             category.slug === 'contas' ? (
               <GamesMenu
@@ -154,7 +160,7 @@ export async function SiteHeader() {
               <Link
                 key={category.slug}
                 href={`/catalogo/${category.slug}`}
-                className="text-sm text-muted-foreground transition-colors hover:text-primary"
+                className={`text-sm text-muted-foreground transition-colors hover:text-primary${category.slug === 'boosting' ? ' hidden xl:inline' : ''}`}
               >
                 {category.name}
               </Link>

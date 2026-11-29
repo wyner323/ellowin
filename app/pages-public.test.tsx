@@ -532,6 +532,19 @@ describe("categoria", () => {
     expect(txt).not.toContain("Conta Barata")
   })
 
+  it("filtros ativos viram chips removíveis (links sem aquele filtro) e 'Limpar tudo'", async () => {
+    await addListing({ title: "Conta Barata", price: 8_000 })
+    const html = await cat("contas", { min: "50", max: "150", avaliados: "1", ordem: "menor-preco" })
+    expect(html).toContain('aria-label="Filtros ativos"')
+    expect(html).toContain('aria-label="Remover filtro: R$ 50 a R$ 150"')
+    expect(html).toContain('aria-label="Remover filtro: Com avaliações"')
+    // tirar "Com avaliações" mantém o preço e a ordem; tirar o preço mantém o resto
+    expect(html).toContain('href="/catalogo/contas?ordem=menor-preco&amp;min=50&amp;max=150"')
+    expect(html).toContain('href="/catalogo/contas?ordem=menor-preco&amp;avaliados=1"')
+    expect(htmlToText(html)).toContain("Limpar tudo")
+    expect(htmlToText(await cat("contas"))).not.toContain("Limpar tudo")
+  })
+
   it("filtros em painel: faixas de preço prontas (links), a faixa ativa marcada e a ordenação em links que mantêm o filtro", async () => {
     await addListing({ title: "Conta Barata", price: 8_000 })
     await addListing({ title: "Conta Cara", price: 90_000 })

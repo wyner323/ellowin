@@ -1,6 +1,6 @@
 import { DELIVERY_TIME_OPTIONS, INSTANT_DELIVERY_TIME } from "@/lib/delivery"
 import type { AttributeField } from "@/lib/game-attributes"
-import { parseToCents } from "@/lib/money"
+import { formatCents, parseToCents } from "@/lib/money"
 
 /**
  * Filtros e ordenação das listas de anúncios (/catalogo, /jogos, /busca).
@@ -151,6 +151,40 @@ export function activeFilterCount(f: ListingFilters): number {
     (f.onlyReviewed ? 1 : 0) +
     Object.keys(f.attrs).length
   )
+}
+
+export type ActiveFilterChip = { key: string; label: string; /** o filtro como fica depois de tirar este chip */ without: ListingFilters }
+
+/**
+ * Um chip por filtro ativo ("Até R$ 50", "Entrega automática", "Rank: Imortal"), cada um com a lista SEM ele: a tela vira um
+ * link para `without` e o chip some com um clique, sem abrir o painel. A ordenação não é filtro e não aparece.
+ */
+export function activeFilterChips(f: ListingFilters, attributeFields: AttributeField[] = []): ActiveFilterChip[] {
+  const chips: ActiveFilterChip[] = []
+  if (f.minPriceCents !== null || f.maxPriceCents !== null) {
+    const label =
+      activePriceRange(f)?.label ??
+      (f.minPriceCents !== null && f.maxPriceCents !== null
+        ? `${formatCents(f.minPriceCents)} a ${formatCents(f.maxPriceCents)}`
+        : f.minPriceCents !== null
+          ? `A partir de ${formatCents(f.minPriceCents)}`
+          : `Até ${formatCents(f.maxPriceCents as number)}`)
+    chips.push({ key: "preco", label, without: { ...f, minPriceCents: null, maxPriceCents: null } })
+  }
+  if (f.delivery !== "qualquer") {
+    const label = DELIVERY_FILTER_OPTIONS.find((o) => o.value === f.delivery)?.label ?? f.delivery
+    chips.push({ key: "entrega", label, without: { ...f, delivery: "qualquer" } })
+  }
+  if (f.minLevel > 1) chips.push({ key: "nivel", label: `Nível ${f.minLevel} ou mais`, without: { ...f, minLevel: 1 } })
+  if (f.onlyReviewed) chips.push({ key: "avaliados", label: "Com avaliações", without: { ...f, onlyReviewed: false } })
+  for (const [key, value] of Object.entries(f.attrs)) {
+    const field = attributeFields.find((a) => a.key === key)
+    const option = field?.options.find((o) => o.value === value)
+    const rest = { ...f.attrs }
+    delete rest[key]
+    chips.push({ key: `a_${key}`, label: field && option ? `${field.label}: ${option.label}` : `${key}: ${value}`, without: { ...f, attrs: rest } })
+  }
+  return chips
 }
 
 /** Vitrine "limpa": sem filtro e na ordem padrão. Só nela os anúncios de demonstração entram. */

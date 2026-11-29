@@ -4,6 +4,7 @@ import { attributeFieldsForSlug } from "@/lib/game-attributes"
 import {
   DEFAULT_LISTING_FILTERS,
   PRICE_RANGES,
+  activeFilterChips,
   activeFilterCount,
   activePriceRange,
   deliveryRuleFor,
@@ -227,5 +228,42 @@ describe("faixas de preço prontas", () => {
 
   it("as faixas não deixam buraco: o teto de uma é o piso da próxima", () => {
     for (let i = 1; i < PRICE_RANGES.length; i++) expect(PRICE_RANGES[i].minCents).toBe(PRICE_RANGES[i - 1].maxCents)
+  })
+})
+
+describe("activeFilterChips", () => {
+  const fields = attributeFieldsForSlug("valorant")
+
+  it("sem filtro não há chip, e a ordenação nunca vira chip", () => {
+    expect(activeFilterChips(parseListingFilters({}))).toEqual([])
+    expect(activeFilterChips(parseListingFilters({ ordem: "menor-preco" }))).toEqual([])
+  })
+
+  it("um chip por filtro, com texto legível, e cada um traz a lista SEM ele (o resto fica)", () => {
+    const f = parseListingFilters({ min: "50", max: "150", entrega: "imediata", nivel: "3", avaliados: "1", ordem: "maior-preco" })
+    const chips = activeFilterChips(f)
+    expect(chips.map((c) => c.label)).toEqual(["R$ 50 a R$ 150", "Entrega automática", "Nível 3 ou mais", "Com avaliações"])
+    const semPreco = chips.find((c) => c.key === "preco")!.without
+    expect(semPreco).toMatchObject({ minPriceCents: null, maxPriceCents: null, delivery: "imediata", minLevel: 3, onlyReviewed: true, sort: "maior-preco" })
+    const semNivel = chips.find((c) => c.key === "nivel")!.without
+    expect(semNivel).toMatchObject({ minLevel: 1, minPriceCents: 5_000, maxPriceCents: 15_000 })
+    // sem o último filtro a lista volta a ser a "limpa" (só a ordem escolhida permanece)
+    expect(activeFilterCount(chips.find((c) => c.key === "avaliados")!.without)).toBe(3)
+  })
+
+  it("preço digitado à mão: o chip diz o intervalo, ou só o piso/teto", () => {
+    const label = (params: Record<string, string>) => activeFilterChips(parseListingFilters(params))[0].label.replace(/ /g, " ")
+    expect(label({ min: "12", max: "40" })).toBe("R$ 12,00 a R$ 40,00")
+    expect(label({ min: "12" })).toBe("A partir de R$ 12,00")
+    expect(label({ max: "40" })).toBe("Até R$ 40,00")
+  })
+
+  it("atributo do jogo: nome do campo e da opção; tirar o chip tira só aquele atributo", () => {
+    const field = fields[0]
+    const option = field.options[0]
+    const f = parseListingFilters({ [`a_${field.key}`]: option.value }, fields)
+    const [chip] = activeFilterChips(f, fields)
+    expect(chip.label).toBe(`${field.label}: ${option.label}`)
+    expect(chip.without.attrs).toEqual({})
   })
 })
