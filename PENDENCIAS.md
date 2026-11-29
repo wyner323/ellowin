@@ -143,6 +143,12 @@ Atualizado em 2026-10-11. O que já foi entregue está no histórico do Git; aqu
   no depósito (hoje o depósito de demonstração só exige estar logado) e trocar a mensagem do saque "Saldo disponível
   insuficiente", que hoje aparece também para falhas que não são de saldo.
 
+- [ ] **Preparar o preview do teste de carga** (os agentes já estão prontos em `loadtest/`, mas nunca rodaram contra o app
+  real). Passo a passo em `loadtest/README.md`: um projeto novo e vazio na Neon, migrações e `pnpm loadtest:seed`, um
+  branch `loadtest` na Vercel com `ELLOWIN_LOADTEST=1` e a `DATABASE_URL` do banco novo (e todas as variáveis `POSTGRES_*`
+  sobrescritas). Depois, `pnpm loadtest --alvo <preview> --agentes sondagem,abuso`. Para os perfis `estresse` e `pico`, avisar
+  a Vercel antes. Nunca apontar para `ellowin.com.br` (o corredor recusa).
+
 ## 5. Limpeza e ajustes de repositório
 
 - [ ] Apagar à mão a pasta vazia `.claude/worktrees/elated-goldstine-196bb8` (o OneDrive a mantém travada).

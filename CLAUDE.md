@@ -524,6 +524,14 @@ Copy for the search result must be true for the system, like everywhere else (`l
 routes except static assets. If you add an inline `<script>`, it needs that nonce
 (`headers().get("x-nonce")`) or it will be blocked in production.
 
+### Load and security test agents (`loadtest/`)
+
+Plain-Node agents (native `fetch`, no k6/Docker): `sondagem` (18 unauthenticated security probes), `abuso` (small bursts against what must refuse), `leitura` and `busca` (open-model load: arrivals keep their rate even when the target slows down; breaker stops the run at >25% errors or p95 > 15 s in the last 50 answers). Run with `pnpm loadtest --alvo <preview URL> --perfil fumaca|rampa|estresse|pico`; `pnpm loadtest:seed` fills a THROW-AWAY database
+(refuses unless `"user"` is empty). Full steps, the Vercel notice template and the preview setup are in `loadtest/README.md`. **They never run against production**, enforced in `loadtest/guard.mjs` and covered by `loadtest/loadtest.test.ts`: `ellowin.com.br` and subdomains are refused (nothing lifts that);
+only localhost, `*.vercel.app` or `LOADTEST_ALLOW_HOSTS`; the target must answer with `x-ellowin-loadtest: ready` (sent by `proxy.ts` only when `ELLOWIN_LOADTEST=1` AND `VERCEL_ENV !== "production"`, so a production alias never sends it); the sitemap must list only synthetic listings (`carga-<n>` or the two E2E slugs), which is the only check that
+sees the database behind the deploy (a preview that inherited the production `DATABASE_URL` lists real listings and is refused); profiles above 25 req/s need `--avisei-vercel`. Server actions (login, purchase, withdrawal) are NOT exercised by these agents; the next agent is a Playwright one against the same preview. A new check goes in `agents/sondagem.mjs`
+AND needs a planted flaw in the fake site of `loadtest/loadtest.test.ts`, so it is proven to catch it. Reports go to `loadtest/results/` (gitignored). Not run against the real app yet (no local Postgres); first real run is the owner's preview.
+
 ### Error monitoring (Sentry)
 
 `@sentry/nextjs` is wired in (`next.config.mjs` via `withSentryConfig` from the `/config`

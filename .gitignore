@@ -31,3 +31,6 @@ skills-lock.json
 e2e/.auth/
 playwright-report/
 test-results/
+
+# Relatorios do teste de carga (podem trazer nomes de rotas e numeros do deploy de teste)
+loadtest/results/

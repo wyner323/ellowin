@@ -24,6 +24,18 @@ export function isForeignServerAction(request: Pick<NextRequest, "method" | "hea
   }
 }
 
+/** Nome do cabeçalho com que um deploy preparado para teste de carga se anuncia (ver loadtest/guard.mjs, que o exige). */
+export const LOADTEST_HEADER = "x-ellowin-loadtest"
+
+/**
+ * Só um deploy preparado DE PROPÓSITO para teste de carga anuncia que o aceita: `ELLOWIN_LOADTEST=1` (variável do escopo Preview,
+ * junto com o banco descartável) E ambiente que não seja a produção. A produção nunca anuncia: mesmo com a variável posta por
+ * engano, `VERCEL_ENV=production` apaga o sinal. O corredor de carga (loadtest/) recusa qualquer alvo sem este cabeçalho.
+ */
+export function loadTestReady(env: Record<string, string | undefined> = process.env): boolean {
+  return env.ELLOWIN_LOADTEST === "1" && env.VERCEL_ENV !== "production"
+}
+
 export function proxy(request: NextRequest) {
   // Mapas de código nunca são servidos (defesa extra além de não gerá-los).
   if (request.nextUrl.pathname.endsWith(".map")) return new NextResponse(null, { status: 404 })
@@ -59,6 +71,7 @@ export function proxy(request: NextRequest) {
 
   const response = NextResponse.next({ request: { headers: requestHeaders } })
   response.headers.set("Content-Security-Policy", csp)
+  if (loadTestReady()) response.headers.set(LOADTEST_HEADER, "ready")
   return response
 }
 

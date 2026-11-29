@@ -22,7 +22,7 @@ const read = (f: string) => fs.readFileSync(path.join(ROOT, f), "utf8").replace(
 
 const isTest = (f: string) => /\.test\.|\.pg\.test\./.test(f) || f.startsWith("e2e/")
 /** Código do aplicativo que roda em produção (sem testes, scripts de desenvolvimento e E2E). */
-const appSource = tracked.filter((f) => /\.(ts|tsx|mjs)$/.test(f) && !isTest(f) && !f.startsWith("scripts/"))
+const appSource = tracked.filter((f) => /\.(ts|tsx|mjs)$/.test(f) && !isTest(f) && !f.startsWith("scripts/") && !f.startsWith("loadtest/"))
 
 function lines(f: string) {
   return read(f).split("\n").map((text, i) => ({ text, n: i + 1 }))
@@ -215,6 +215,14 @@ describe("dados pessoais não vazam por leitores públicos", () => {
     }
     expect(server, "fetch de servidor novo: confira SSRF (URL vinda do usuário nunca)").toEqual([])
     expect(client).toEqual([])
+  })
+
+  it("o corredor de carga (loadtest/) é ferramenta de desenvolvimento: nada do aplicativo o importa", () => {
+    const importers = appSource.filter((f) => /(from|import\()\s*["'][^"']*loadtest\//.test(read(f)))
+    expect(importers).toEqual([])
+    // O selo que o corredor exige é enviado pelo proxy.ts, que NÃO depende da pasta: o nome do cabeçalho é repetido nos dois lados.
+    expect(read("proxy.ts")).toContain('LOADTEST_HEADER = "x-ellowin-loadtest"')
+    expect(read("loadtest/guard.mjs")).toContain('LOADTEST_HEADER = "x-ellowin-loadtest"')
   })
 })
 
