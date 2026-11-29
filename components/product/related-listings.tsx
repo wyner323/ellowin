@@ -31,11 +31,17 @@ function Row({
           </Link>
         ) : null}
       </div>
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Faixa que rola de lado (um deslize no celular, a barra no computador): mostra os parecidos sem empurrar a página para baixo. */}
+      <ul
+        aria-labelledby={id}
+        className="-mx-4 flex snap-x snap-proximity gap-4 overflow-x-auto px-4 pt-1 pb-3 lg:mx-0 lg:px-0"
+      >
         {cards.map((card) => (
-          <ProductCard key={card.key} card={card} />
+          <li key={card.key} className="w-64 shrink-0 snap-start sm:w-72">
+            <ProductCard card={card} />
+          </li>
         ))}
-      </div>
+      </ul>
     </section>
   )
 }
