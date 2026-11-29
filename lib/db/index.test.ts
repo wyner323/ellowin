@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest"
  * `ELLOWIN_DB_WSPROXY` redireciona o tráfego do banco para outro endereço (só o E2E usa). O módulo recusa subir se ela aparecer
  * num ambiente de produção ou de preview da Vercel.
  */
-describe("lib/db: trava do proxy de testes", () => {
+// Cada teste importa o módulo do banco do zero (driver Neon incluído): com a máquina ocupada passa dos 5 s padrão.
+describe("lib/db: trava do proxy de testes", { timeout: 30_000 }, () => {
   afterEach(() => {
     vi.unstubAllEnvs()
     vi.resetModules()
