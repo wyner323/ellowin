@@ -506,6 +506,26 @@ describe("categoria", () => {
     expect(txt).toContain("Conta Cara")
     expect(txt).not.toContain("Conta Barata")
   })
+
+  it("filtros em painel: faixas de preço prontas (links), a faixa ativa marcada e a ordenação em links que mantêm o filtro", async () => {
+    await addListing({ title: "Conta Barata", price: 8_000 })
+    await addListing({ title: "Conta Cara", price: 90_000 })
+    const html = await cat("contas", { min: "50", max: "150" })
+    const txt = htmlToText(html)
+    expect(txt).toContain("Até R$ 50")
+    expect(txt).toContain("R$ 50 a R$ 150")
+    expect(txt).toContain("Acima de R$ 300")
+    // a faixa ativa vira link de "desmarcar" (sem min/max) e as outras trocam o recorte
+    expect(html).toContain('href="/catalogo/contas?max=50"')
+    expect(html).toContain('aria-current="true"')
+    expect(html).toContain('href="/catalogo/contas">R$ 50 a R$ 150</a>')
+    // ordenar mantém o preço e volta para a página 1
+    expect(html).toContain('href="/catalogo/contas?ordem=menor-preco&amp;min=50&amp;max=150"')
+    // o formulário preserva a ordem escolhida e o painel abre sozinho com filtro ativo
+    const ordered = await cat("contas", { ordem: "maior-preco" })
+    expect(ordered).toContain('name="ordem" value="maior-preco"')
+    expect(html).toContain('id="filtros-abrir" type="checkbox" class="peer sr-only" checked=""')
+  })
 })
 
 describe("jogos", () => {

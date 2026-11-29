@@ -126,7 +126,7 @@ export default async function CatalogPage({
               Nenhum anúncio nesta categoria ainda.
             </p>
           ) : (
-            <div className="flex flex-col gap-5">
+            <div className="grid gap-5 lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start">
               <ListingFilterBar basePath={`/catalogo/${slug}`} filters={filters} />
               <ListingResults result={result} filters={filters} basePath={`/catalogo/${slug}`} />
             </div>

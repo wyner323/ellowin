@@ -2,19 +2,22 @@ import Link from "next/link"
 import { SlidersHorizontal } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { scopeHref } from "@/lib/listing-filters"
 import type { AttributeField } from "@/lib/game-attributes"
 import {
   DELIVERY_FILTER_OPTIONS,
   MAX_SELLER_LEVEL,
-  SORT_OPTIONS,
+  PRICE_RANGES,
   activeFilterCount,
+  activePriceRange,
+  filtersToParams,
+  scopeHref,
   type ListingFilters,
 } from "@/lib/listing-filters"
+import { cn } from "@/lib/utils"
 
 const fieldClass =
   "h-9 w-full min-w-0 rounded-lg border border-input bg-background px-2.5 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-const labelClass = "text-xs font-medium text-muted-foreground"
+const labelClass = "text-xs font-semibold tracking-wide text-muted-foreground uppercase"
 
 function centsToField(cents: number | null): string {
   if (cents === null) return ""
@@ -22,9 +25,10 @@ function centsToField(cents: number | null): string {
 }
 
 /**
- * Filtros e ordenação como um formulário GET: sem JavaScript, o resultado vai
- * para a URL (compartilhável, Voltar funciona) e o servidor refaz a consulta.
- * Fica aberto sozinho quando já há filtro ativo.
+ * Filtros como um formulário GET: sem JavaScript, o resultado vai para a URL (compartilhável, Voltar funciona) e o servidor
+ * refaz a consulta. No computador é um painel lateral sempre aberto, com faixas de preço prontas (um clique); no celular vira
+ * o botão "Filtrar e ordenar", que abre e fecha o painel por uma caixa de seleção escondida (CSS, sem script) e já nasce aberto
+ * quando há filtro ativo. A ordenação mora no cabeçalho dos resultados (`ListingResults`), e o formulário a preserva.
  */
 export function ListingFilterBar({
   basePath,
@@ -43,15 +47,18 @@ export function ListingFilterBar({
   attributeFields?: AttributeField[]
 }) {
   const active = activeFilterCount(filters)
-  const clearHref = scopeHref(basePath, { q: query, categoria: category })
+  const scope = { q: query, categoria: category }
+  const clearHref = scopeHref(basePath, scope)
   const hasAnything = active > 0 || filters.sort !== filters.defaultSort
+  const currentRange = activePriceRange(filters)
 
   return (
-    <details
-      open={hasAnything}
-      className="group rounded-xl border border-border bg-card"
-    >
-      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+    <aside aria-label="Filtros" className="lg:sticky lg:top-24 lg:self-start">
+      <input id="filtros-abrir" type="checkbox" className="peer sr-only" defaultChecked={hasAnything} />
+      <label
+        htmlFor="filtros-abrir"
+        className="flex cursor-pointer items-center gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 lg:hidden"
+      >
         <SlidersHorizontal className="size-4 text-primary" aria-hidden="true" />
         Filtrar e ordenar
         {active > 0 ? (
@@ -59,32 +66,78 @@ export function ListingFilterBar({
             {active} {active === 1 ? "filtro" : "filtros"}
           </span>
         ) : null}
-      </summary>
+      </label>
 
       <form
         method="get"
         action={basePath}
-        className="grid grid-cols-1 gap-4 border-t border-border p-4 sm:grid-cols-2 lg:grid-cols-4"
+        className="mt-3 hidden flex-col gap-5 rounded-xl border border-border bg-card p-4 peer-checked:flex lg:mt-0 lg:flex"
       >
         {query ? <input type="hidden" name="q" value={query} /> : null}
         {category ? <input type="hidden" name="categoria" value={category} /> : null}
+        {filters.sort !== filters.defaultSort ? <input type="hidden" name="ordem" value={filters.sort} /> : null}
 
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <label htmlFor="f-ordem" className={labelClass}>
-            Ordenar por
-          </label>
-          <select id="f-ordem" name="ordem" defaultValue={filters.sort} className={fieldClass}>
-            {SORT_OPTIONS.filter((o) => o.value !== "relevancia" || filters.defaultSort === "relevancia").map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        <fieldset className="flex min-w-0 flex-col gap-2">
+          <legend className={cn(labelClass, "mb-2")}>Preço</legend>
+          <ul className="flex flex-wrap gap-1.5">
+            {PRICE_RANGES.map((range) => {
+              const selected = currentRange?.key === range.key
+              const href = scopeHref(basePath, {
+                ...scope,
+                ...filtersToParams({
+                  ...filters,
+                  minPriceCents: selected ? null : range.minCents,
+                  maxPriceCents: selected ? null : range.maxCents,
+                }),
+              })
+              return (
+                <li key={range.key}>
+                  <Link
+                    href={href}
+                    aria-current={selected ? "true" : undefined}
+                    className={cn(
+                      "inline-flex h-8 items-center rounded-full border px-3 text-xs font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+                      selected
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-background text-foreground hover:border-primary hover:text-primary",
+                    )}
+                  >
+                    {range.label}
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+          <div className="flex min-w-0 items-center gap-2">
+            <Input
+              name="min"
+              type="text"
+              inputMode="decimal"
+              maxLength={12}
+              placeholder="De"
+              aria-label="Preço mínimo em reais"
+              defaultValue={centsToField(filters.minPriceCents)}
+              className="h-9"
+            />
+            <span className="text-xs text-muted-foreground" aria-hidden="true">
+              até
+            </span>
+            <Input
+              name="max"
+              type="text"
+              inputMode="decimal"
+              maxLength={12}
+              placeholder="Até"
+              aria-label="Preço máximo em reais"
+              defaultValue={centsToField(filters.maxPriceCents)}
+              className="h-9"
+            />
+          </div>
+        </fieldset>
 
         <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor="f-entrega" className={labelClass}>
-            Prazo de entrega
+            Entrega
           </label>
           <select id="f-entrega" name="entrega" defaultValue={filters.delivery} className={fieldClass}>
             {DELIVERY_FILTER_OPTIONS.map((o) => (
@@ -130,36 +183,7 @@ export function ListingFilterBar({
           </div>
         ))}
 
-        <fieldset className="flex min-w-0 flex-col gap-1.5">
-          <legend className={labelClass}>Preço (R$)</legend>
-          <div className="flex min-w-0 items-center gap-2">
-            <Input
-              name="min"
-              type="text"
-              inputMode="decimal"
-              maxLength={12}
-              placeholder="De"
-              aria-label="Preço mínimo em reais"
-              defaultValue={centsToField(filters.minPriceCents)}
-              className="h-9"
-            />
-            <span className="text-xs text-muted-foreground" aria-hidden="true">
-              até
-            </span>
-            <Input
-              name="max"
-              type="text"
-              inputMode="decimal"
-              maxLength={12}
-              placeholder="Até"
-              aria-label="Preço máximo em reais"
-              defaultValue={centsToField(filters.maxPriceCents)}
-              className="h-9"
-            />
-          </div>
-        </fieldset>
-
-        <label className="relative flex min-h-9 cursor-pointer items-center gap-2 text-sm sm:col-span-2 lg:col-span-4 lg:col-start-1">
+        <label className="relative flex min-h-9 cursor-pointer items-center gap-2 text-sm">
           <input
             type="checkbox"
             name="avaliados"
@@ -170,7 +194,7 @@ export function ListingFilterBar({
           Só anúncios com avaliações
         </label>
 
-        <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-4">
+        <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" className="h-9 px-5">
             Aplicar
           </Button>
@@ -184,6 +208,6 @@ export function ListingFilterBar({
           ) : null}
         </div>
       </form>
-    </details>
+    </aside>
   )
 }

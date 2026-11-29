@@ -26,11 +26,27 @@ export type ListingSort = (typeof SORT_OPTIONS)[number]["value"]
 
 export const DELIVERY_FILTER_OPTIONS = [
   { value: "qualquer", label: "Qualquer prazo" },
-  { value: "imediata", label: "Entrega imediata" },
+  { value: "imediata", label: "Entrega automática" },
   { value: "24h", label: "Até 24 horas" },
 ] as const
 
 export type DeliveryFilter = (typeof DELIVERY_FILTER_OPTIONS)[number]["value"]
+
+/**
+ * Faixas de preço prontas da lista (um clique em vez de digitar mín. e máx.). Cada uma é só um atalho para `min`/`max` da URL:
+ * o servidor continua lendo os dois campos, então nada de novo precisa existir no banco.
+ */
+export const PRICE_RANGES = [
+  { key: "ate-50", label: "Até R$ 50", minCents: null, maxCents: 5_000 },
+  { key: "50-150", label: "R$ 50 a R$ 150", minCents: 5_000, maxCents: 15_000 },
+  { key: "150-300", label: "R$ 150 a R$ 300", minCents: 15_000, maxCents: 30_000 },
+  { key: "300-mais", label: "Acima de R$ 300", minCents: 30_000, maxCents: null },
+] as const
+
+/** A faixa pronta que o filtro atual equivale exatamente, ou null (sem preço, ou um preço digitado à mão). */
+export function activePriceRange(f: Pick<ListingFilters, "minPriceCents" | "maxPriceCents">) {
+  return PRICE_RANGES.find((r) => r.minCents === f.minPriceCents && r.maxCents === f.maxPriceCents) ?? null
+}
 
 /** Níveis de vendedor existentes: 1 (todos) a 5. */
 export const MAX_SELLER_LEVEL = 5

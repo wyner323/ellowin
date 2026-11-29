@@ -129,7 +129,7 @@ export default async function JogoPage({
 
         <section className="mx-auto w-full max-w-6xl px-4 py-10">
           {!isEmpty ? (
-            <div className="flex flex-col gap-5">
+            <div className="grid gap-5 lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start">
               <ListingFilterBar
                 basePath={`/jogos/${slug}`}
                 filters={filters}

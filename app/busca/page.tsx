@@ -91,20 +91,21 @@ export default async function BuscaPage({
           })}
         </nav>
 
-        <ListingFilterBar
-          basePath="/busca"
-          query={term || undefined}
-          category={category}
-          filters={filters}
-        />
-        <ListingResults
-          result={result}
-          filters={filters}
-          basePath="/busca"
-          query={term || undefined}
-          category={category}
-          gridClass="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
-        />
+        <div className="grid gap-5 lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start">
+          <ListingFilterBar
+            basePath="/busca"
+            query={term || undefined}
+            category={category}
+            filters={filters}
+          />
+          <ListingResults
+            result={result}
+            filters={filters}
+            basePath="/busca"
+            query={term || undefined}
+            category={category}
+          />
+        </div>
       </main>
       <SiteFooter />
     </>

@@ -3,7 +3,8 @@ import { SearchX } from "lucide-react"
 import { Pagination } from "@/components/pagination"
 import { ProductCard } from "@/components/marketplace/product-card"
 import { Button } from "@/components/ui/button"
-import { activeFilterCount, filtersToParams, scopeHref, type ListingFilters } from "@/lib/listing-filters"
+import { SORT_OPTIONS, activeFilterCount, filtersToParams, scopeHref, type ListingFilters } from "@/lib/listing-filters"
+import { cn } from "@/lib/utils"
 import type { ListingPage } from "@/lib/marketplace"
 
 /**
@@ -16,7 +17,7 @@ export function ListingResults({
   basePath,
   query,
   category,
-  gridClass = "grid gap-5 sm:grid-cols-2 lg:grid-cols-4",
+  gridClass = "grid gap-5 sm:grid-cols-2 xl:grid-cols-3",
 }: {
   result: ListingPage
   filters: ListingFilters
@@ -31,12 +32,35 @@ export function ListingResults({
 
   return (
     <div className="flex flex-col gap-5">
-      <p className="text-sm text-muted-foreground" aria-live="polite">
-        {realTotal} {realTotal === 1 ? "anúncio encontrado" : "anúncios encontrados"}
-        {demoTotal > 0
-          ? ` · mais ${demoTotal} ${demoTotal === 1 ? "exemplo" : "exemplos"} de demonstração`
-          : ""}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p className="text-sm text-muted-foreground" aria-live="polite">
+          {realTotal} {realTotal === 1 ? "anúncio encontrado" : "anúncios encontrados"}
+          {demoTotal > 0
+            ? ` · mais ${demoTotal} ${demoTotal === 1 ? "exemplo" : "exemplos"} de demonstração`
+            : ""}
+        </p>
+        <nav aria-label="Ordenar anúncios" className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="text-muted-foreground">Ordenar:</span>
+          {SORT_OPTIONS.filter((o) => o.value !== "relevancia" || filters.defaultSort === "relevancia").map((option) => {
+            const current = filters.sort === option.value
+            return (
+              <Link
+                key={option.value}
+                href={scopeHref(basePath, { q: query, categoria: category, ...filtersToParams({ ...filters, sort: option.value }) })}
+                aria-current={current ? "true" : undefined}
+                className={cn(
+                  "rounded-full border px-2.5 py-1 font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+                  current
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-card text-muted-foreground hover:border-primary hover:text-primary",
+                )}
+              >
+                {option.label}
+              </Link>
+            )
+          })}
+        </nav>
+      </div>
 
       {cards.length === 0 ? (
         <div className="flex flex-col items-center gap-4 rounded-xl border border-border bg-card px-6 py-14 text-center">

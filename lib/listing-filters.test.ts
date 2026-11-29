@@ -3,7 +3,9 @@ import { INSTANT_DELIVERY_TIME } from "@/lib/delivery"
 import { attributeFieldsForSlug } from "@/lib/game-attributes"
 import {
   DEFAULT_LISTING_FILTERS,
+  PRICE_RANGES,
   activeFilterCount,
+  activePriceRange,
   deliveryRuleFor,
   filtersToParams,
   isDefaultView,
@@ -204,5 +206,26 @@ describe("deliveryRuleFor", () => {
     expect(labels).toContain("Até 24 horas")
     expect(labels).not.toContain("Até 48 horas")
     expect(labels).not.toContain("Até 72 horas")
+  })
+})
+
+describe("faixas de preço prontas", () => {
+  it("cada faixa é um atalho exato para min/max da URL e é reconhecida de volta", () => {
+    for (const range of PRICE_RANGES) {
+      const filters = parseListingFilters(filtersToParams({ ...DEFAULT_LISTING_FILTERS, minPriceCents: range.minCents, maxPriceCents: range.maxCents }))
+      expect(filters.minPriceCents).toBe(range.minCents)
+      expect(filters.maxPriceCents).toBe(range.maxCents)
+      expect(activePriceRange(filters)?.key).toBe(range.key)
+    }
+  })
+
+  it("preço digitado à mão que não é uma faixa não marca nenhuma", () => {
+    expect(activePriceRange(parseListingFilters({ min: "12", max: "40" }))).toBeNull()
+    expect(activePriceRange(parseListingFilters({}))).toBeNull()
+    expect(activePriceRange(parseListingFilters({ min: "50" }))).toBeNull()
+  })
+
+  it("as faixas não deixam buraco: o teto de uma é o piso da próxima", () => {
+    for (let i = 1; i < PRICE_RANGES.length; i++) expect(PRICE_RANGES[i].minCents).toBe(PRICE_RANGES[i - 1].maxCents)
   })
 })
