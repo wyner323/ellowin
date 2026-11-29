@@ -35,16 +35,16 @@ test.describe("interface (componentes de cliente)", () => {
 
     test("guardar e remover um anúncio dos favoritos", async ({ page }) => {
       await page.goto(`/produtos/${LISTING.slug}`)
-      await page.getByRole("button", { name: "Guardar nos favoritos" }).click()
-      await expect(page.getByRole("button", { name: "Nos favoritos" })).toBeVisible()
+      await page.getByRole("button", { name: "Guardar nos favoritos", exact: true }).click()
+      await expect(page.getByRole("button", { name: "Nos favoritos", exact: true })).toBeVisible()
       await expect.poll(async () => (await query(`SELECT 1 FROM "favorite" WHERE "userId" = $1`, [BUYER.id])).length).toBe(1)
 
       await page.goto("/favoritos")
       await expect(page.getByText(LISTING.title).first()).toBeVisible()
 
       await page.goto(`/produtos/${LISTING.slug}`)
-      await page.getByRole("button", { name: "Nos favoritos" }).click()
-      await expect(page.getByRole("button", { name: "Guardar nos favoritos" })).toBeVisible()
+      await page.getByRole("button", { name: "Nos favoritos", exact: true }).click()
+      await expect(page.getByRole("button", { name: "Guardar nos favoritos", exact: true })).toBeVisible()
       await expect.poll(async () => (await query(`SELECT 1 FROM "favorite" WHERE "userId" = $1`, [BUYER.id])).length).toBe(0)
     })
 
