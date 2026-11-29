@@ -65,6 +65,25 @@ export function usesPackTiles(categorySlug: string): boolean {
   return PACK_CATEGORIES.has(categorySlug)
 }
 
+export type PackIcon = "coin" | "gift" | "repeat" | "key" | "box"
+
+/** Ícone decorativo do bloco de pacote, por categoria (moeda e recarga: moeda; gift card: presente; assinatura: repetição...). */
+export function packIconFor(categorySlug: string): PackIcon {
+  switch (categorySlug) {
+    case "moedas":
+    case "recargas":
+      return "coin"
+    case "gift-cards":
+      return "gift"
+    case "assinaturas":
+      return "repeat"
+    case "keys":
+      return "key"
+    default:
+      return "box"
+  }
+}
+
 const RULES: CategoryRule[] = [
   {
     slug: "contas",

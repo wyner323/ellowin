@@ -27,14 +27,14 @@ import { RelatedListings } from "@/components/product/related-listings"
 import { FavoriteButton } from "@/components/product/favorite-button"
 import { VariantPicker } from "@/components/product/variant-picker"
 import { positivePercent } from "@/lib/card-info"
-import { usesPackTiles } from "@/lib/category-rules"
+import { packIconFor, usesPackTiles } from "@/lib/category-rules"
 import { ProductGallery } from "@/components/product/product-gallery"
 import { ProductQuestions } from "@/components/product/product-questions"
 import { ReportButton } from "@/components/report-button"
 import { Badge } from "@/components/ui/badge"
 import { accountOriginLabel, accountOriginRetainsRecoveryData } from "@/lib/account-origin"
 import { getCategory } from "@/lib/catalog"
-import { getProductBySlug, getProductQuestions, getRelatedListings } from "@/lib/marketplace"
+import { getPopularVariantId, getProductBySlug, getProductQuestions, getRelatedListings } from "@/lib/marketplace"
 import { findGameBySlug, slugifyGame } from "@/lib/product-catalog"
 import { buildProductJsonLd, serializeJsonLd } from "@/lib/product-jsonld"
 import { countsAsView, recordProductView } from "@/lib/product-views"
@@ -296,6 +296,8 @@ export default async function ProductPage({
                     automaticDelivery={item.deliveryType === "automatica"}
                     deliveryTime={item.deliveryTime}
                     packs={usesPackTiles(item.categorySlug)}
+                    packIcon={packIconFor(item.categorySlug)}
+                    popularVariantId={usesPackTiles(item.categorySlug) ? await getPopularVariantId(item.id, item.variants.length) : null}
                   />
                   <ProductFacts attributes={item.attributes} />
                   <BuyerProtection />

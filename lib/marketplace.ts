@@ -18,6 +18,7 @@ import {
 import { getCategory, listings as demoListings } from "@/lib/catalog"
 import { computeSellerBadges } from "@/lib/badges"
 import { positivePercent } from "@/lib/card-info"
+import { pickPopularVariant } from "@/lib/popular-variant"
 import { attributeFieldsForSlug, describeAttributes } from "@/lib/game-attributes"
 import { slugifyGame } from "@/lib/product-catalog"
 import { VACATION_STATUS } from "@/lib/store-vacation"
@@ -1086,4 +1087,18 @@ export async function searchListings(
     page,
     pages,
   }
+}
+
+/**
+ * Item "mais vendido" de um anúncio (ver `pickPopularVariant`): conta só pedidos CONCLUÍDOS de cada item. Anúncio com um item
+ * só não tem comparação, então devolve null sem consultar.
+ */
+export async function getPopularVariantId(productId: number, variantCount: number): Promise<number | null> {
+  if (variantCount < 2) return null
+  const rows = await db
+    .select({ variantId: order.variantId, sales: sql<number>`count(*)::int` })
+    .from(order)
+    .where(and(eq(order.productId, productId), eq(order.status, "concluido")))
+    .groupBy(order.variantId)
+  return pickPopularVariant(rows.filter((r): r is { variantId: number; sales: number } => r.variantId !== null))
 }

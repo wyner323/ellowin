@@ -104,6 +104,19 @@ async function readGameStats(gameSlug: string): Promise<CategoryStat | null> {
   }
 }
 
+/** Quantos anúncios à venda o jogo tem em cada categoria (contas, moedas, boosting...), para as abas da página do jogo. */
+async function readGameCategoryCounts(gameSlug: string): Promise<{ categorySlug: string; count: number }[]> {
+  const { rows } = await pool.query<{ game: string; category: string; count: number }>(
+    `select p."game" as game, p."categorySlug" as category, count(*)::int as count
+       from "product" p
+      where ${FOR_SALE} and p."game" is not null
+      group by p."game", p."categorySlug"`,
+  )
+  const totals = new Map<string, number>()
+  for (const r of rows) if (slugifyGame(r.game) === gameSlug) totals.set(r.category, (totals.get(r.category) ?? 0) + r.count)
+  return [...totals.entries()].map(([categorySlug, count]) => ({ categorySlug, count })).sort((a, b) => b.count - a.count || a.categorySlug.localeCompare(b.categorySlug))
+}
+
 /** Jogos que têm anúncio real à venda, do mais anunciado para o menos, só os que têm página em /jogos. */
 async function readListedGames(limit = 10): Promise<{ name: string; slug: string; count: number }[]> {
   const { rows } = await pool.query<{ game: string; count: number }>(
@@ -127,3 +140,4 @@ export const getMarketStats = cachedRead(readMarketStats, ["market-stats"], 60)
 export const getCategoryStats = cachedRead(readCategoryStats, ["category-stats"], 60)
 export const getGameStats = cachedRead(readGameStats, ["game-stats"], 60)
 export const getListedGames = cachedRead(readListedGames, ["listed-games"], 60)
+export const getGameCategoryCounts = cachedRead(readGameCategoryCounts, ["game-category-counts"], 60)

@@ -4,7 +4,7 @@ import { useState, useTransition } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { Check, Clock, Loader2, Lock, Minus, Plus, ShieldCheck, Wallet, Zap } from "lucide-react"
+import { Check, Clock, Gift, KeyRound, Loader2, Lock, Minus, Package, Plus, Repeat, ShieldCheck, Star, Wallet, Zap } from "lucide-react"
 import { purchase } from "@/app/actions/orders"
 import {
   AlertDialog,
@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import type { BuyerField } from "@/lib/category-rules"
+import type { BuyerField, PackIcon } from "@/lib/category-rules"
 import { stockHint } from "@/lib/card-info"
 import { formatCents } from "@/lib/money"
 import { maxSelectableQuantity } from "@/lib/purchase-limits"
@@ -31,6 +31,24 @@ type Variant = {
   priceCents: number
   stock: number
   deliveryNote: string | null
+}
+
+/** Ícone decorativo no alto do bloco de pacote (a moeda é desenhada, os demais são ícones do tema). */
+function PackGlyph({ icon }: { icon: PackIcon }) {
+  if (icon === "coin") {
+    return (
+      <span
+        aria-hidden="true"
+        className="mb-1 size-7 rounded-full bg-gradient-to-br from-gold to-gold/70 shadow-[inset_0_-3px_0_oklch(0_0_0_/_0.12)]"
+      />
+    )
+  }
+  const Icon = icon === "gift" ? Gift : icon === "repeat" ? Repeat : icon === "key" ? KeyRound : Package
+  return (
+    <span aria-hidden="true" className="mb-1 flex size-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
+      <Icon className="size-4" />
+    </span>
+  )
 }
 
 /**
@@ -49,6 +67,8 @@ export function VariantPicker({
   automaticDelivery = false,
   deliveryTime = null,
   packs = false,
+  packIcon = "box",
+  popularVariantId = null,
 }: {
   variants: Variant[]
   isAuthenticated: boolean
@@ -62,6 +82,10 @@ export function VariantPicker({
   deliveryTime?: string | null
   /** Itens como blocos lado a lado (moedas, recargas, gift cards...); falso = lista (contas...). */
   packs?: boolean
+  /** Ícone decorativo do bloco de pacote (moeda, presente...). */
+  packIcon?: PackIcon
+  /** Item com mais vendas concluídas (`getPopularVariantId`); recebe o selo "Mais vendido". */
+  popularVariantId?: number | null
 }) {
   const router = useRouter()
   const inStock = variants.filter((v) => v.stock > 0)
@@ -156,6 +180,13 @@ export function VariantPicker({
                     <Check className="size-3" />
                   </span>
                 ) : null}
+                {variant.id === popularVariantId ? (
+                  <span className="absolute -top-2.5 left-3 inline-flex items-center gap-1 rounded-full bg-gold px-2 py-0.5 text-[0.65rem] font-semibold text-gold-foreground">
+                    <Star className="size-3" aria-hidden="true" />
+                    Mais vendido
+                  </span>
+                ) : null}
+                <PackGlyph icon={packIcon} />
                 <span className="pr-6 text-sm font-semibold break-words">{variant.label}</span>
                 <span className="font-display text-base font-bold text-gold-text">{formatCents(variant.priceCents)}</span>
                 <span className="text-xs text-muted-foreground">

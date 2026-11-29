@@ -321,6 +321,30 @@ describe("página do anúncio", () => {
     expect(txt).toContain("Vendedor novo") // sem avaliação e sem venda concluída: sem selo nem percentual inventado
   })
 
+  it("pacotes: 'Mais vendido' só com 3+ vendas concluídas e sem empate; o ícone da categoria aparece", async () => {
+    const id = await addListing({ slug: "pacotes-vendidos", category: "moedas", game: "Roblox" })
+    await t.query(`INSERT INTO "product_variant" ("productId", "label", "priceCents", "stock") VALUES ($1, '1.000 Robux', 4500, 9)`, [id])
+    const variants = (await t.query(`SELECT "id", "label" FROM "product_variant" WHERE "productId" = $1 ORDER BY "id"`, [id])).rows as { id: number; label: string }[]
+    const sell = async (variantId: number, times: number) => {
+      for (let i = 0; i < times; i++) {
+        await t.query(
+          `INSERT INTO "order" ("buyerId", "sellerId", "productId", "variantId", "productTitle", "variantLabel", "amountCents", "status") VALUES ('comprador', 'ana', $1, $2, 'x', 'y', 1000, 'concluido')`,
+          [id, variantId],
+        )
+      }
+    }
+    await sell(variants[1].id, 2)
+    expect(htmlToText(await page(ProductPage(params({ slug: "pacotes-vendidos" }))))).not.toContain("Mais vendido") // 2 vendas: pouco
+
+    await sell(variants[1].id, 1)
+    const txt = htmlToText(await page(ProductPage(params({ slug: "pacotes-vendidos" }))))
+    expect(txt).toContain("Mais vendido")
+    expect(txt.match(/Mais vendido/g)).toHaveLength(1)
+
+    await sell(variants[0].id, 3) // empate em 3 x 3: ninguém é o mais vendido
+    expect(htmlToText(await page(ProductPage(params({ slug: "pacotes-vendidos" }))))).not.toContain("Mais vendido")
+  })
+
   it("moedas: os itens viram pacotes lado a lado, e a entrega manual mostra o prazo do anúncio", async () => {
     const id = await addListing({ slug: "caixa-moedas", category: "moedas", game: "Roblox" })
     await t.query(`INSERT INTO "product_variant" ("productId", "label", "priceCents", "stock") VALUES ($1, '1.000 Robux', 4500, 3)`, [id])
@@ -592,8 +616,37 @@ describe("categoria", () => {
 })
 
 describe("jogos", () => {
+  const jogoAbas = (q: Record<string, string> = {}) => page(JogoPage({ params: Promise.resolve({ slug: "valorant" }), searchParams: Promise.resolve(q) }))
+
   const jogo = (slug: string, q: Record<string, string> = {}) =>
     page(JogoPage({ params: Promise.resolve({ slug }), searchParams: Promise.resolve(q) }))
+
+  it("abas por tipo: só com 2+ tipos, com a contagem real de cada um, e ?categoria= recorta a lista", async () => {
+    await addListing({ title: "Conta Val 1", category: "contas", game: "Valorant" })
+    await addListing({ title: "Conta Val 2", category: "contas", game: "Valorant" })
+    await addListing({ title: "Elojob Val", category: "boosting", game: "Valorant" })
+
+    const todos = await jogoAbas()
+    expect(todos).toContain('aria-label="Tipos de anúncio deste jogo"')
+    const txt = htmlToText(todos)
+    expect(txt).toMatch(/Todos\s*3/)
+    expect(txt).toMatch(/Contas de jogos\s*2/)
+    expect(txt).toMatch(/Boosting e serviços\s*1/)
+    expect(txt).toContain("Conta Val 1")
+    expect(txt).toContain("Elojob Val")
+
+    const soBoosting = htmlToText(await jogoAbas({ categoria: "boosting" }))
+    expect(soBoosting).toContain("Elojob Val")
+    expect(soBoosting).not.toContain("Conta Val 1")
+
+    // categoria inexistente é ignorada (volta a mostrar tudo)
+    expect(htmlToText(await jogoAbas({ categoria: "nao-existe" }))).toContain("Conta Val 1")
+  })
+
+  it("jogo com anúncios de um tipo só não mostra abas", async () => {
+    await addListing({ title: "Só conta", category: "contas", game: "Valorant" })
+    expect(await jogoAbas()).not.toContain('aria-label="Tipos de anúncio deste jogo"')
+  })
 
   it("SEO: jogo sem anúncio e sem texto próprio sai do índice e do sitemap; com anúncio ou texto próprio entra", async () => {
     const meta = (slug: string) => jogoMetadata({ params: Promise.resolve({ slug }) })

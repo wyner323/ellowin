@@ -7,6 +7,7 @@ import {
   categoryRule,
   describeBuyerInfo,
   isRestrictedCategory,
+  packIconFor,
   sanitizeBuyerInfo,
   usesPackTiles,
 } from "@/lib/category-rules"
@@ -143,5 +144,14 @@ describe("itens em pacotes (caixa de compra)", () => {
     for (const slug of PACK_CATEGORIES) expect(getCategory(slug), slug).toBeDefined()
     for (const slug of ["moedas", "recargas", "gift-cards", "assinaturas", "keys", "itens"]) expect(usesPackTiles(slug), slug).toBe(true)
     for (const slug of ["contas", "redes-sociais", "cursos", "boosting", "inventada"]) expect(usesPackTiles(slug), slug).toBe(false)
+  })
+
+  it("cada categoria de pacote tem um ícone próprio (moeda para moedas e recargas)", () => {
+    expect(packIconFor("moedas")).toBe("coin")
+    expect(packIconFor("recargas")).toBe("coin")
+    expect(packIconFor("gift-cards")).toBe("gift")
+    expect(packIconFor("assinaturas")).toBe("repeat")
+    expect(packIconFor("keys")).toBe("key")
+    expect(packIconFor("itens")).toBe("box")
   })
 })

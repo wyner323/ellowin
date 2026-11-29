@@ -16,7 +16,9 @@ import { sellerApplication } from "@/lib/db/schema"
 import { attributeFieldsForSlug } from "@/lib/game-attributes"
 import { activeFilterCount, parseListingFilters } from "@/lib/listing-filters"
 import { categoryCardInfo, sellerCountLabel } from "@/lib/home-stats"
-import { getGameStats } from "@/lib/market-stats"
+import { getGameCategoryCounts, getGameStats } from "@/lib/market-stats"
+import { getCategory } from "@/lib/catalog"
+import { GameTypeTabs } from "@/components/games/game-type-tabs"
 import { getGameListingCounts, searchListings } from "@/lib/marketplace"
 import { formatCents } from "@/lib/money"
 import { parsePage } from "@/lib/pagination"
@@ -60,14 +62,18 @@ export default async function JogoPage({
   const sp = await searchParams
   const attributeFields = attributeFieldsForSlug(slug)
   const filters = parseListingFilters(sp, attributeFields)
-  const [result, session, gameStats] = await Promise.all([
-    searchListings({ gameSlug: slug }, filters, parsePage(sp.pagina)),
+  // Aba por tipo (?categoria=moedas): só vale um slug que existe.
+  const rawCategory = Array.isArray(sp.categoria) ? sp.categoria[0] : sp.categoria
+  const category = rawCategory && getCategory(rawCategory) ? rawCategory : undefined
+  const [result, session, gameStats, categoryCounts] = await Promise.all([
+    searchListings({ gameSlug: slug, categorySlug: category }, filters, parsePage(sp.pagina)),
     getSession(),
     getGameStats(slug),
+    getGameCategoryCounts(slug),
   ])
   const gameInfo = categoryCardInfo(gameStats ?? undefined)
   const sellers = sellerCountLabel(gameStats?.sellerCount)
-  const isEmpty = result.realTotal === 0 && activeFilterCount(filters) === 0
+  const isEmpty = result.realTotal === 0 && activeFilterCount(filters) === 0 && !category
   const seo = getGameSeo(slug)
 
   let sellHref = "/vender"
@@ -124,6 +130,7 @@ export default async function JogoPage({
                 <Badge variant="outline">a partir de {formatCents(gameInfo.fromCents)}</Badge>
               ) : null}
             </div>
+            <GameTypeTabs basePath={`/jogos/${slug}`} counts={categoryCounts} active={category} />
           </div>
         </section>
 
@@ -133,9 +140,10 @@ export default async function JogoPage({
               <ListingFilterBar
                 basePath={`/jogos/${slug}`}
                 filters={filters}
+                category={category}
                 attributeFields={attributeFields}
               />
-              <ListingResults result={result} filters={filters} basePath={`/jogos/${slug}`} attributeFields={attributeFields} />
+              <ListingResults result={result} filters={filters} basePath={`/jogos/${slug}`} category={category} attributeFields={attributeFields} />
             </div>
           ) : (
             <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed border-border p-10 text-center">
