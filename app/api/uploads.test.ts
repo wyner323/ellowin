@@ -89,17 +89,21 @@ const FIVE_MB = 5 * 1024 * 1024
 
 const ascii = (s: string) => Array.from(s).map((c) => c.charCodeAt(0))
 
-/** Primeiros bytes (assinatura) de cada formato aceito, seguidos de enchimento. */
-const SIGNATURE = {
-  png: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
-  jpeg: [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10],
-  webp: [...ascii("RIFF"), 1, 2, 3, 4, ...ascii("WEBP")],
-  avif: [0, 0, 0, 0x1c, ...ascii("ftyp"), ...ascii("avif")],
-}
+const u32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]
+const u24le = (n: number) => [n & 255, (n >> 8) & 255, (n >> 16) & 255]
 
-function imageFile(kind: keyof typeof SIGNATURE | "html" | "svg" | "exe", opts: { name?: string; type?: string; bytes?: number } = {}) {
+/** Cabeçalhos mínimos e VÁLIDOS (com largura e altura) de cada formato aceito, seguidos de enchimento. */
+const headers = (w: number, h: number) => ({
+  png: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...u32(13), ...ascii("IHDR"), ...u32(w), ...u32(h)],
+  jpeg: [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, ...new Array(14).fill(0), 0xff, 0xc0, 0x00, 0x11, 0x08, (h >> 8) & 255, h & 255, (w >> 8) & 255, w & 255],
+  webp: [...ascii("RIFF"), 1, 2, 3, 4, ...ascii("WEBP"), ...ascii("VP8X"), 10, 0, 0, 0, 0, 0, 0, 0, ...u24le(w - 1), ...u24le(h - 1)],
+  avif: [0, 0, 0, 0x1c, ...ascii("ftyp"), ...ascii("avif"), 0, 0, 0, 0, 0, 0, 0, 0x14, ...ascii("ispe"), 0, 0, 0, 0, ...u32(w), ...u32(h)],
+})
+const SIGNATURE = headers(100, 100)
+
+function imageFile(kind: keyof typeof SIGNATURE | "html" | "svg" | "exe", opts: { name?: string; type?: string; bytes?: number; size?: [number, number] } = {}) {
   const head =
-    kind === "html" ? ascii("<!doctype html><script>alert(1)</script>") : kind === "svg" ? ascii("<svg xmlns='http://www.w3.org/2000/svg'><script/></svg>") : kind === "exe" ? [0x4d, 0x5a, 0x90, 0x00] : SIGNATURE[kind]
+    kind === "html" ? ascii("<!doctype html><script>alert(1)</script>") : kind === "svg" ? ascii("<svg xmlns='http://www.w3.org/2000/svg'><script/></svg>") : kind === "exe" ? [0x4d, 0x5a, 0x90, 0x00] : (opts.size ? headers(opts.size[0], opts.size[1]) : SIGNATURE)[kind]
   const body = new Uint8Array(Math.max(opts.bytes ?? 64, head.length))
   body.set(head)
   return new File([body], opts.name ?? "foto.bin", { type: opts.type ?? "image/png" })
@@ -156,6 +160,38 @@ describe.each(ROUTES)("envio de $name", ({ post, user, limit, folder }) => {
       expect(p.path).not.toContain("exe")
       expect(p.path.startsWith(`${folder}/${user}`)).toBe(true)
     }
+  })
+
+  it("recusa imagem com tamanho forjado (bomba de descompressão): lado acima de 8000 px ou mais de 36 milhões de pixels (400)", async () => {
+    holder.userId = user
+    // cada envio conta no limite por hora (avatar e banner: 10), então são 9 pedidos: 2 tamanhos por formato e um extremo
+    const cases: ["png" | "jpeg" | "webp" | "avif", [number, number]][] = [
+      ["png", [9000, 100]], ["png", [100, 9000]], ["png", [60000, 60000]],
+      ["jpeg", [9000, 100]], ["jpeg", [7000, 7000]],
+      ["webp", [9000, 100]], ["webp", [7000, 7000]],
+      ["avif", [9000, 100]], ["avif", [7000, 7000]],
+    ]
+    for (const [kind, size] of cases) {
+      const res = await post(upload(imageFile(kind, { size })) as never)
+      expect(res.status, `${kind} ${size.join("x")}`).toBe(400)
+    }
+    expect(holder.puts).toHaveLength(0)
+  })
+
+  it("aceita o tamanho do próprio site (1600 px) e o teto exato", async () => {
+    holder.userId = user
+    for (const kind of ["png", "jpeg", "webp", "avif"] as const) {
+      expect((await post(upload(imageFile(kind, { size: [1600, 1200] })) as never)).status, kind).toBe(200)
+    }
+    expect((await post(upload(imageFile("png", { size: [6000, 6000] })) as never)).status).toBe(200) // 36 milhões, no teto
+  })
+
+  it("recusa cabeçalho que não dá para ler (fecha em caso de dúvida)", async () => {
+    holder.userId = user
+    const body = new Uint8Array(64)
+    body.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) // assinatura de PNG, sem IHDR
+    const res = await post(upload(new File([body], "x.png", { type: "image/png" })) as never)
+    expect(res.status).toBe(400)
   })
 
   it("recusa o que só finge ser imagem (HTML, SVG, executável) mesmo com tipo 'image/png' (400)", async () => {

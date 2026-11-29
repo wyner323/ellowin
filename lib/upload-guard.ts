@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { hitRateLimit } from "@/lib/rate-limit"
-import { SNIFF_BYTES, sniffImageMime, type ImageMime } from "@/lib/image-sniff"
+import { DIMENSION_BYTES, SNIFF_BYTES, dimensionsAllowed, imageDimensions, sniffImageMime, type ImageMime } from "@/lib/image-sniff"
 
 /** Teto de segurança pós-compressão; o normal é ficar bem abaixo disso. */
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -56,6 +56,16 @@ export async function checkImageUpload(
     return {
       ok: false,
       response: NextResponse.json({ error: "Formato inválido. Use JPG, PNG ou WebP." }, { status: 400 }),
+    }
+  }
+
+  // Tamanho em pixels declarado no cabeçalho (sem decodificar): um arquivo pequeno pode "abrir" numa imagem gigante e esgotar a
+  // memória de quem a processa (o otimizador de imagens do Next). O navegador já reduz tudo a 1600 px; acima do teto é forjado.
+  const header = new Uint8Array(await file.slice(0, DIMENSION_BYTES).arrayBuffer())
+  if (!dimensionsAllowed(imageDimensions(header, mime))) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "Tamanho da imagem inválido ou grande demais. Use uma foto de até 8000 px por lado." }, { status: 400 }),
     }
   }
 
