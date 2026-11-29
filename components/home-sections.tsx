@@ -1,113 +1,104 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import {
-  BadgeCheck,
-  Fingerprint,
+  Clock,
   Headphones,
   Lock,
+  Scale,
+  Search,
   TrendingUp,
+  Undo2,
   Wallet,
+  type LucideIcon,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import { CategoryArt } from '@/components/category-art'
 import { GameIcon } from '@/components/games/game-icon'
 import { ProductCard } from '@/components/marketplace/product-card'
 import { categories } from '@/lib/catalog'
 import { buildHeroStats, categoryCardInfo } from '@/lib/home-stats'
 import { getCategoryStats, getListedGames, getMarketStats } from '@/lib/market-stats'
-import { getRealStorefrontCards, getStorefrontCards } from '@/lib/marketplace'
+import { getStorefrontCards } from '@/lib/marketplace'
 import { formatCents } from '@/lib/money'
 
+/**
+ * Abertura da home: uma frase e a busca grande. Os anúncios aparecem logo abaixo (`FeaturedListings`), ainda na primeira
+ * tela: quem chega quer ver o que está à venda antes de ler uma promessa. Os jogos com anúncio ficam na faixa mais abaixo.
+ */
 export async function Hero() {
-  const [stats, heroCards] = await Promise.all([getMarketStats(), getRealStorefrontCards(3)])
+  const stats = await getMarketStats()
   const heroStats = buildHeroStats(stats)
 
   return (
     <section className="border-b border-border bg-gradient-to-b from-accent/60 to-background">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-14 lg:flex-row lg:items-center lg:py-20">
-        <div className="flex flex-1 flex-col items-start gap-6">
-          <Badge
-            variant="secondary"
-            className="animate-in fade-in slide-in-from-bottom-2 gap-1.5 fill-mode-both duration-500"
-          >
-            <Fingerprint className="size-3.5" aria-hidden="true" />
-            CPF válido e e-mail confirmado
-          </Badge>
-          <h1 className="animate-in fade-in slide-in-from-bottom-3 text-4xl leading-tight font-bold text-balance fill-mode-both delay-75 duration-700 sm:text-5xl">
-            O marketplace de produtos digitais onde o dinheiro só sai depois da
-            entrega
-          </h1>
-          <p className="animate-in fade-in slide-in-from-bottom-3 max-w-xl text-base leading-relaxed text-muted-foreground text-pretty fill-mode-both delay-150 duration-700">
-            Contas de jogos, moedas, gift cards e boosting de vendedores
-            com nível visível no anúncio. A Ellowin retém o pagamento até você confirmar que
-            recebeu o que comprou.
-          </p>
-          <div className="animate-in fade-in slide-in-from-bottom-3 flex flex-wrap items-center gap-3 fill-mode-both delay-200 duration-700">
-            <Button
-              render={<Link href="/cadastro" />}
-              size="lg"
-              className="shadow-[0_10px_30px_-8px_oklch(from_var(--primary)_l_c_h_/_55%)] transition-transform duration-200 hover:scale-[1.03] active:scale-[0.98]"
-            >
-              Criar minha conta
-            </Button>
-            <Button
-              render={<Link href="/vender" />}
-              size="lg"
-              variant="outline"
-              className="transition-transform duration-200 hover:scale-[1.03] active:scale-[0.98]"
-            >
-              Quero vender
-            </Button>
-          </div>
-          {heroStats.length > 0 ? (
-            <dl className="animate-in fade-in slide-in-from-bottom-3 flex flex-wrap gap-x-8 gap-y-3 pt-2 fill-mode-both delay-300 duration-700">
-              {heroStats.map((stat) => (
-                <div key={stat.label} className="flex flex-col">
-                  <dt className="font-display text-2xl font-bold text-gold-text">
-                    {stat.value}
-                  </dt>
-                  <dd className="text-xs text-muted-foreground">{stat.label}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : null}
-        </div>
+      <div className="mx-auto flex w-full max-w-6xl flex-col items-start gap-5 px-4 py-9 lg:py-12">
+        <h1 className="animate-in fade-in slide-in-from-bottom-2 max-w-3xl text-3xl leading-tight font-bold text-balance fill-mode-both duration-500 sm:text-4xl">
+          Compre e venda itens de jogo com o pagamento retido até a entrega
+        </h1>
+        <p className="max-w-xl text-base leading-relaxed text-muted-foreground text-pretty">
+          Contas, moedas, gift cards, recargas por ID e boosting. O valor só vai para o vendedor depois que você confirma que
+          recebeu.
+        </p>
 
-        {heroCards.length > 0 ? (
-          <div className="flex flex-1 flex-col gap-3">
-            {heroCards.map((card, index) => (
-              <Link key={card.key} href={card.href ?? '/'} className="block">
-                <Card
-                  style={{ animationDelay: `${150 + index * 100}ms` }}
-                  className="animate-in fade-in slide-in-from-right-4 border-border/70 fill-mode-both duration-700 transition-all hover:-translate-y-0.5 hover:shadow-md"
-                >
-                  <CardContent className="flex items-center gap-4 p-4">
-                    <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-accent font-display text-sm font-bold text-accent-foreground">
-                      {(card.game ?? 'Digital').slice(0, 2).toUpperCase()}
-                    </span>
-                    <div className="flex min-w-0 flex-1 flex-col gap-1">
-                      <p className="line-clamp-2 text-sm font-medium">{card.title}</p>
-                      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <BadgeCheck
-                          className="size-3.5 shrink-0 text-primary"
-                          aria-hidden="true"
-                        />
-                        <span className="truncate">{card.seller.name}</span>
-                        <span className="shrink-0">· Nível {card.seller.level}</span>
-                      </span>
-                    </div>
-                    <span className="shrink-0 font-display text-sm font-bold text-gold-text">
-                      {formatCents(card.priceCents)}
-                    </span>
-                  </CardContent>
-                </Card>
-              </Link>
+        <form action="/busca" role="search" className="relative flex w-full max-w-2xl items-center gap-2">
+          <Search className="pointer-events-none absolute left-4 size-5 text-muted-foreground" aria-hidden="true" />
+          <Input
+            type="search"
+            name="q"
+            placeholder="Qual jogo ou produto você procura?"
+            aria-label="Buscar anúncios"
+            className="h-12 rounded-xl pl-11 text-base"
+          />
+          <Button type="submit" size="lg" className="h-12 shrink-0 rounded-xl px-6">
+            Buscar
+          </Button>
+        </form>
+
+        {heroStats.length > 0 ? (
+          <dl className="flex flex-wrap gap-x-8 gap-y-3 pt-1">
+            {heroStats.map((stat) => (
+              <div key={stat.label} className="flex flex-col">
+                <dt className="font-display text-xl font-bold text-gold-text">{stat.value}</dt>
+                <dd className="text-xs text-muted-foreground">{stat.label}</dd>
+              </div>
             ))}
-          </div>
+          </dl>
         ) : null}
       </div>
+    </section>
+  )
+}
+
+const GUARANTEES: { icon: LucideIcon; title: string; text: string; href: string }[] = [
+  { icon: Lock, title: "Pagamento retido", text: "O vendedor só recebe depois que você confirma.", href: "/ajuda#como-protege" },
+  { icon: Clock, title: "Prazo no anúncio", text: "Cada anúncio mostra o prazo de entrega do vendedor.", href: "/ajuda#prazo-de-entrega" },
+  { icon: Undo2, title: "Reembolso se não entregar", text: "Passou do prazo sem entrega, o valor volta para o seu saldo.", href: "/ajuda#prazo-de-entrega" },
+  { icon: Scale, title: "Disputa com moderação", text: "Algo diferente do anúncio? A moderação analisa o caso.", href: "/ajuda#quando-abrir-disputa" },
+]
+
+/** Faixa de proteção logo abaixo dos anúncios: só o que o sistema faz, cada ponto com o link da resposta na central de ajuda. */
+export function GuaranteeStrip() {
+  return (
+    <section aria-label="Como a compra é protegida" className="mx-auto w-full max-w-6xl px-4">
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {GUARANTEES.map(({ icon: Icon, title, text, href }) => (
+          <li key={title}>
+            <Link
+              href={href}
+              className="flex h-full items-start gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            >
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-success/10 text-success">
+                <Icon className="size-[1.15rem]" aria-hidden="true" />
+              </span>
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-sm font-semibold">{title}</span>
+                <span className="text-xs leading-relaxed text-muted-foreground">{text}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }
@@ -191,7 +182,7 @@ export async function FeaturedListings() {
   const cards = await getStorefrontCards({ limit: 8 })
 
   return (
-    <section className="mx-auto w-full max-w-6xl px-4 py-14">
+    <section className="mx-auto w-full max-w-6xl px-4 py-10">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-2">
           <h2 className="text-2xl font-bold sm:text-3xl">Anúncios em destaque</h2>
@@ -199,9 +190,14 @@ export async function FeaturedListings() {
             Os anúncios mais recentes da Ellowin.
           </p>
         </div>
-        <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-          <TrendingUp className="size-4 text-primary" aria-hidden="true" />
-          Atualizado agora
+        <span className="flex items-center gap-4 text-sm">
+          <span className="flex items-center gap-1.5 text-muted-foreground">
+            <TrendingUp className="size-4 text-primary" aria-hidden="true" />
+            Atualizado agora
+          </span>
+          <Link href="/busca" className="font-medium text-primary hover:underline">
+            Ver todos
+          </Link>
         </span>
       </div>
 

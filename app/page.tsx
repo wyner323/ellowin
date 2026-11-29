@@ -4,6 +4,7 @@ import {
   CategoryGrid,
   FeaturedListings,
   GameStrip,
+  GuaranteeStrip,
   Hero,
   HowItWorks,
   TrustSection,
@@ -21,9 +22,10 @@ export default function HomePage() {
       <SiteHeader />
       <main id="conteudo" className="flex-1">
         <Hero />
+        <FeaturedListings />
+        <GuaranteeStrip />
         <CategoryGrid />
         <GameStrip />
-        <FeaturedListings />
         <HowItWorks />
         <TrustSection />
       </main>
