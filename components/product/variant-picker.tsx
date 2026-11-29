@@ -4,7 +4,7 @@ import { useState, useTransition } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { Check, Loader2, Lock, ShieldCheck, Wallet } from "lucide-react"
+import { Check, Clock, Loader2, Lock, ShieldCheck, Wallet, Zap } from "lucide-react"
 import { purchase } from "@/app/actions/orders"
 import {
   AlertDialog,
@@ -20,6 +20,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { BuyerField } from "@/lib/category-rules"
+import { stockHint } from "@/lib/card-info"
 import { formatCents } from "@/lib/money"
 import { cn } from "@/lib/utils"
 
@@ -44,6 +45,9 @@ export function VariantPicker({
   isOwnProduct,
   availableCents,
   buyerFields = [],
+  automaticDelivery = false,
+  deliveryTime = null,
+  packs = false,
 }: {
   variants: Variant[]
   isAuthenticated: boolean
@@ -51,6 +55,12 @@ export function VariantPicker({
   availableCents: number
   /** dados que a categoria pede ao comprador antes de pagar (ID do jogador...) */
   buyerFields?: BuyerField[]
+  /** Entrega automática: a faixa do topo diz que os dados chegam no pedido, assim que o pagamento é feito. */
+  automaticDelivery?: boolean
+  /** Prazo do anúncio (entrega manual), mostrado na faixa do topo. */
+  deliveryTime?: string | null
+  /** Itens como blocos lado a lado (moedas, recargas, gift cards...); falso = lista (contas...). */
+  packs?: boolean
 }) {
   const router = useRouter()
   const inStock = variants.filter((v) => v.stock > 0)
@@ -86,12 +96,68 @@ export function VariantPicker({
 
   return (
     <div className="flex flex-col gap-4">
+      <p
+        className={cn(
+          "flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold",
+          automaticDelivery ? "bg-success/10 text-success" : "bg-secondary text-secondary-foreground",
+        )}
+      >
+        {automaticDelivery ? (
+          <>
+            <Zap className="size-4 shrink-0" aria-hidden="true" />
+            Entrega automática: os dados chegam no pedido
+          </>
+        ) : (
+          <>
+            <Clock className="size-4 shrink-0" aria-hidden="true" />
+            {deliveryTime ? `Entrega: ${deliveryTime}` : "Pagamento retido até você confirmar"}
+          </>
+        )}
+      </p>
+
       <fieldset className="flex min-w-0 flex-col gap-2">
-        <legend className="pb-2 text-sm font-semibold">Escolha o item</legend>
+        <legend className="pb-2 text-sm font-semibold">{packs ? "Escolha o pacote" : "Escolha o item"}</legend>
+        <div className={packs ? "grid grid-cols-2 gap-2" : "flex flex-col gap-2"}>
 
         {variants.map((variant) => {
           const disabled = variant.stock < 1
           const active = variant.id === selectedId
+
+          const low = stockHint(variant.stock)
+
+          if (packs) {
+            return (
+              <label
+                key={variant.id}
+                className={cn(
+                  "relative flex min-w-0 cursor-pointer flex-col gap-1 rounded-xl border p-3 transition-colors has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50",
+                  active ? "border-primary bg-primary/5 ring-2 ring-primary" : "border-border bg-card hover:border-primary/60",
+                  disabled && "cursor-not-allowed opacity-55 hover:border-border",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="variant"
+                  value={variant.id}
+                  checked={active}
+                  disabled={disabled}
+                  onChange={() => setSelectedId(variant.id)}
+                  className="sr-only"
+                />
+                {active ? (
+                  <span className="absolute top-2 right-2 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground" aria-hidden="true">
+                    <Check className="size-3" />
+                  </span>
+                ) : null}
+                <span className="pr-6 text-sm font-semibold break-words">{variant.label}</span>
+                <span className="font-display text-base font-bold text-gold-text">{formatCents(variant.priceCents)}</span>
+                <span className="text-xs text-muted-foreground">
+                  {disabled ? "Esgotado" : (low ?? "Em estoque")}
+                  {variant.deliveryNote ? ` · ${variant.deliveryNote}` : ""}
+                </span>
+              </label>
+            )
+          }
 
           return (
             <label
@@ -135,18 +201,19 @@ export function VariantPicker({
                 </span>
               </span>
 
-              <span className="shrink-0 font-display text-sm font-bold">
+              <span className="shrink-0 font-display text-sm font-bold text-gold-text">
                 {formatCents(variant.priceCents)}
               </span>
             </label>
           )
         })}
+        </div>
       </fieldset>
 
       <div className="flex flex-col gap-3 rounded-xl border border-border bg-muted/40 p-4">
         <div className="flex items-baseline justify-between">
           <span className="text-sm text-muted-foreground">Total</span>
-          <span className="font-display text-2xl font-bold">
+          <span className="font-display text-2xl font-bold text-gold-text">
             {selected ? formatCents(selected.priceCents) : "—"}
           </span>
         </div>

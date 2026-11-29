@@ -21,9 +21,13 @@ import { SiteFooter } from "@/components/site-footer"
 import { StarRating } from "@/components/marketplace/star-rating"
 import { ReviewReplyView } from "@/components/marketplace/review-reply-view"
 import { BuyerProtection } from "@/components/product/buyer-protection"
+import { ProductFacts } from "@/components/product/product-facts"
+import { SellerCard } from "@/components/product/seller-card"
 import { RelatedListings } from "@/components/product/related-listings"
 import { FavoriteButton } from "@/components/product/favorite-button"
 import { VariantPicker } from "@/components/product/variant-picker"
+import { positivePercent } from "@/lib/card-info"
+import { usesPackTiles } from "@/lib/category-rules"
 import { ProductGallery } from "@/components/product/product-gallery"
 import { ProductQuestions } from "@/components/product/product-questions"
 import { ReportButton } from "@/components/report-button"
@@ -253,20 +257,6 @@ export default async function ProductPage({
                   <ReportButton target={{ type: "anuncio", productId: item.id }} label="Denunciar anúncio" />
                 ) : null}
 
-                {item.attributes.length > 0 ? (
-                  <ul aria-label="Detalhes do anúncio" className="flex flex-wrap gap-2">
-                    {item.attributes.map((a) => (
-                      <li
-                        key={a.key}
-                        className="min-w-0 rounded-lg border border-border bg-card px-3 py-1.5 text-xs"
-                      >
-                        <span className="text-muted-foreground">{a.label}: </span>
-                        <span className="font-medium">{a.value}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-
                 {originLabel ? (
                   <div
                     className={
@@ -294,7 +284,7 @@ export default async function ProductPage({
             </div>
 
             {/* Sticky só quando a coluna inteira cabe na altura da janela; senão o fim do bloco ficaria cortado. */}
-            <aside className="lg:top-28 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start [@media(min-width:1024px)_and_(min-height:780px)]:sticky">
+            <aside className="flex flex-col gap-4 lg:top-28 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start [@media(min-width:1024px)_and_(min-height:1100px)]:sticky">
               {item.status === "ativo" ? (
                 <>
                   <VariantPicker
@@ -303,7 +293,11 @@ export default async function ProductPage({
                     isOwnProduct={viewerId === item.seller.id}
                     availableCents={walletSummary.availableCents}
                     buyerFields={await buyerFieldsFor(item.categorySlug)}
+                    automaticDelivery={item.deliveryType === "automatica"}
+                    deliveryTime={item.deliveryTime}
+                    packs={usesPackTiles(item.categorySlug)}
                   />
+                  <ProductFacts attributes={item.attributes} />
                   <BuyerProtection />
                 </>
               ) : (
@@ -312,6 +306,16 @@ export default async function ProductPage({
                   neste momento.
                 </p>
               )}
+              <SellerCard
+                name={item.seller.name}
+                storeSlug={item.seller.storeSlug}
+                level={item.seller.level}
+                salesCount={item.seller.accountFlags.completedSales}
+                positivePct={positivePercent(positivas, totalSellerReviews)}
+                ratingCount={totalSellerReviews}
+                sealLine={sealLine}
+                certified={seal.kind === "certificado"}
+              />
             </aside>
 
             <div className="flex flex-col gap-8 lg:col-start-1 lg:row-start-2">

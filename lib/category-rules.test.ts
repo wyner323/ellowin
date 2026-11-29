@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest"
 import { categories, getCategory, HEADER_CATEGORY_SLUGS } from "@/lib/catalog"
 import {
   CATEGORY_RULE_SLUGS,
+  PACK_CATEGORIES,
   RESTRICTED_CATEGORY_SLUGS,
   categoryRule,
   describeBuyerInfo,
   isRestrictedCategory,
   sanitizeBuyerInfo,
+  usesPackTiles,
 } from "@/lib/category-rules"
 import { allowsAutoDelivery } from "@/lib/delivery-stock-lines"
 import { GAMES, OUTRAS_CATEGORIAS, PRODUCT_KINDS, productKindsForGame } from "@/lib/product-catalog"
@@ -133,5 +135,13 @@ describe("tipos de produto do formulário do vendedor", () => {
     expect(valorant).toEqual(expect.arrayContaining(["contas", "itens", "recargas", "boosting"]))
     const steam = productKindsForGame(GAMES.find((g) => g.slug === "steam")!).map((k) => k.categorySlug)
     expect(steam).toEqual(expect.arrayContaining(["gift-cards", "keys", "contas"]))
+  })
+})
+
+describe("itens em pacotes (caixa de compra)", () => {
+  it("só categorias que existem, e conta/rede social/curso/boosting ficam em lista", () => {
+    for (const slug of PACK_CATEGORIES) expect(getCategory(slug), slug).toBeDefined()
+    for (const slug of ["moedas", "recargas", "gift-cards", "assinaturas", "keys", "itens"]) expect(usesPackTiles(slug), slug).toBe(true)
+    for (const slug of ["contas", "redes-sociais", "cursos", "boosting", "inventada"]) expect(usesPackTiles(slug), slug).toBe(false)
   })
 })

@@ -54,6 +54,17 @@ const SERVER: BuyerField = {
   maxLength: 60,
 }
 
+/**
+ * Categorias cujos itens do anúncio são "pacotes" de uma mesma coisa (400 Robux, 1.000 Robux; Gift Card R$ 50, R$ 100; 1 mês, 12 meses):
+ * a caixa de compra os mostra como blocos lado a lado, fáceis de comparar. Nas demais (conta, rede social, curso, boosting) cada
+ * item é uma coisa diferente e fica numa lista.
+ */
+export const PACK_CATEGORIES: ReadonlySet<string> = new Set(["moedas", "itens", "gift-cards", "recargas", "assinaturas", "keys"])
+
+export function usesPackTiles(categorySlug: string): boolean {
+  return PACK_CATEGORIES.has(categorySlug)
+}
+
 const RULES: CategoryRule[] = [
   {
     slug: "contas",

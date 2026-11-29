@@ -283,6 +283,31 @@ describe("página do anúncio", () => {
     expect(txt).not.toContain("Carlos Pereira Lima")
   })
 
+  it("caixa de compra: faixa de entrega, atributos ao lado do preço e o cartão do vendedor na mesma coluna", async () => {
+    await addListing({ slug: "caixa-conta", attributes: { rank: "imortal" } })
+    await t.query(`UPDATE "product" SET "deliveryType" = 'automatica', "deliveryTime" = 'Imediata (entrega automática)' WHERE "slug" = 'caixa-conta'`)
+    const html = await page(ProductPage(params({ slug: "caixa-conta" })))
+    const txt = htmlToText(html)
+    expect(txt).toContain("Entrega automática: os dados chegam no pedido")
+    expect(txt).toContain("Escolha o item") // conta: lista, não pacotes
+    expect(html).toContain('aria-label="Detalhes do anúncio"')
+    expect(html).toContain('aria-label="Vendedor"')
+    expect(txt).toContain("Ver loja")
+    expect(txt).toContain("Vendedor novo") // sem avaliação e sem venda concluída: sem selo nem percentual inventado
+  })
+
+  it("moedas: os itens viram pacotes lado a lado, e a entrega manual mostra o prazo do anúncio", async () => {
+    const id = await addListing({ slug: "caixa-moedas", category: "moedas", game: "Roblox" })
+    await t.query(`INSERT INTO "product_variant" ("productId", "label", "priceCents", "stock") VALUES ($1, '1.000 Robux', 4500, 3)`, [id])
+    const html = await page(ProductPage(params({ slug: "caixa-moedas" })))
+    const txt = htmlToText(html)
+    expect(txt).toContain("Escolha o pacote")
+    expect(html).toContain("grid grid-cols-2 gap-2")
+    expect(txt).toContain("1.000 Robux")
+    expect(txt).toContain("Entrega:")
+    expect(txt).not.toContain("Entrega automática: os dados chegam no pedido")
+  })
+
   it("a resposta do vendedor aparece abaixo da avaliação, como texto (nada de HTML do vendedor na página)", async () => {
     const id = await addListing({ slug: "com-resposta" })
     const v = await t.query(`SELECT "id" FROM "product_variant" WHERE "productId" = $1`, [id])

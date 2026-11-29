@@ -28,7 +28,7 @@ export function BuyerProtection() {
   return (
     <section
       aria-labelledby="protecao-titulo"
-      className="mt-4 flex flex-col gap-1 rounded-xl border border-border bg-card p-4"
+      className="flex flex-col gap-1 rounded-xl border border-border bg-card p-4"
     >
       <h2 id="protecao-titulo" className="pb-1 text-sm font-semibold">
         Como protegemos sua compra
