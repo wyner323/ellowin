@@ -1,7 +1,9 @@
 import Link from "next/link"
 import Image from "next/image"
 import { BadgeCheck, Clock, Zap } from "lucide-react"
+import { CardFavorite } from "@/components/marketplace/card-favorite"
 import { sellerReputationLine, stockHint } from "@/lib/card-info"
+import { getViewerFavorites } from "@/lib/favorites"
 import type { StorefrontCard } from "@/lib/marketplace"
 import { formatCents } from "@/lib/money"
 import { cn } from "@/lib/utils"
@@ -17,9 +19,21 @@ import { cn } from "@/lib/utils"
  * tentar comprar algo que não existe no banco. A capa é otimizada pelo Next (AVIF/WebP responsivo).
  */
 
-export function ProductCard({ card }: { card: StorefrontCard }) {
+export async function ProductCard({ card }: { card: StorefrontCard }) {
   const lowStock = stockHint(card.stock)
   const demo = card.source === "demo"
+
+  // Coração de favoritos: só em anúncio real, nunca no do próprio vendedor e só se a tabela existe.
+  const viewer = card.productId !== null && card.href ? await getViewerFavorites() : null
+  const heart =
+    viewer && viewer.available && card.productId !== null && card.href && viewer.userId !== card.sellerId ? (
+      <CardFavorite
+        productId={card.productId}
+        title={card.title}
+        initial={viewer.ids.has(card.productId)}
+        signInHref={viewer.userId ? null : `/entrar?next=${encodeURIComponent(card.href)}`}
+      />
+    ) : null
 
   const cover = (
     <div className="relative aspect-[4/3] overflow-hidden bg-gradient-to-br from-primary/25 to-primary/5">
@@ -49,7 +63,7 @@ export function ProductCard({ card }: { card: StorefrontCard }) {
         )}
       </span>
       {lowStock ? (
-        <span className="absolute top-2 right-2 rounded-full bg-gold px-2 py-0.5 text-[0.7rem] font-semibold text-gold-foreground">
+        <span className="absolute bottom-2 left-2 rounded-full bg-gold px-2 py-0.5 text-[0.7rem] font-semibold text-gold-foreground">
           {lowStock}
         </span>
       ) : null}
@@ -93,22 +107,26 @@ export function ProductCard({ card }: { card: StorefrontCard }) {
     </div>
   )
 
-  if (card.href) {
-    return (
-      <Link
-        href={card.href}
-        className="group flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-all duration-300 hover:-translate-y-1 hover:border-primary hover:shadow-lg"
-      >
-        {cover}
-        {body}
-      </Link>
-    )
-  }
-
   return (
-    <article className="group flex flex-col overflow-hidden rounded-xl border border-border bg-card opacity-90">
-      {cover}
-      {body}
+    <article
+      className={
+        card.href
+          ? "group relative flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-all duration-300 hover:-translate-y-1 hover:border-primary hover:shadow-lg"
+          : "group relative flex flex-col overflow-hidden rounded-xl border border-border bg-card opacity-90"
+      }
+    >
+      {card.href ? (
+        <Link href={card.href} className="flex flex-1 flex-col focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+          {cover}
+          {body}
+        </Link>
+      ) : (
+        <>
+          {cover}
+          {body}
+        </>
+      )}
+      {heart}
     </article>
   )
 }

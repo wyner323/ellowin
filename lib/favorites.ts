@@ -1,7 +1,9 @@
 import type { PoolClient } from "@neondatabase/serverless"
+import { cache } from "react"
 import { pool } from "@/lib/db"
 import { isUndefinedTable } from "@/lib/db-errors"
 import { publicNameRaw } from "@/lib/public-name"
+import { readSession } from "@/lib/session"
 
 /**
  * Favoritos do comprador. A tabela `favorite` é de uma migração recente: os leitores daqui tratam a tabela inexistente
@@ -32,6 +34,24 @@ export async function getFavoriteState(userId: string, productId: number): Promi
     throw error
   }
 }
+
+/**
+ * Os favoritos da pessoa que está vendo a página, lidos UMA vez por requisição (`cache` do React): os cards de uma lista perguntam
+ * "este está guardado?" e todos dividem a mesma consulta (no máximo MAX_FAVORITES linhas). Visitante sem sessão: `userId` nulo
+ * (o coração leva ao login). Tabela ausente: `available` falso e nenhum coração aparece.
+ */
+export const getViewerFavorites = cache(async (): Promise<{ available: boolean; userId: string | null; ids: Set<number> }> => {
+  const session = await readSession()
+  const userId = session?.user?.id ?? null
+  if (!userId) return { available: true, userId: null, ids: new Set() }
+  try {
+    const { rows } = await pool.query<{ productId: number }>(`SELECT "productId" FROM "favorite" WHERE "userId" = $1 LIMIT ${MAX_FAVORITES}`, [userId])
+    return { available: true, userId, ids: new Set(rows.map((r) => r.productId)) }
+  } catch (error) {
+    if (isUndefinedTable(error)) return { available: false, userId, ids: new Set() }
+    throw error
+  }
+})
 
 export type FavoriteItem = {
   productId: number

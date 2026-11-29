@@ -41,6 +41,9 @@ import {
 export type StorefrontCard = {
   key: string
   source: "demo" | "real"
+  /** id do anúncio (nulo na demonstração) e do vendedor: o coração de favoritos precisa dos dois */
+  productId: number | null
+  sellerId: string | null
   title: string
   categorySlug: string
   game: string | null
@@ -76,6 +79,8 @@ function demoToCard(l: (typeof demoListings)[number]): StorefrontCard {
   return {
     key: `demo-${l.id}`,
     source: "demo",
+    productId: null,
+    sellerId: null,
     title: l.title,
     categorySlug: l.category,
     game: l.game,
@@ -174,6 +179,8 @@ function realRowToCard(r: ActiveRealProductRow): StorefrontCard {
   return {
     key: `real-${r.id}`,
     source: "real" as const,
+    productId: r.id,
+    sellerId: r.sellerId,
     title: r.title,
     categorySlug: r.categorySlug,
     game: r.game,

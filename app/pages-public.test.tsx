@@ -154,6 +154,31 @@ describe("home", () => {
     expect(txt).toContain("Steam")
   })
 
+  it("coração de favoritos no card: visitante vai ao login (volta ao anúncio), comprador vê o estado, dono não vê, demonstração não tem", async () => {
+    await addListing({ slug: "card-coracao", title: "Conta com coração" })
+    const id = (await t.query(`SELECT "id" FROM "product" WHERE "slug" = 'card-coracao'`)).rows[0].id as number
+
+    const anon = await page(HomePage())
+    expect(anon).toContain('aria-label="Entrar para guardar nos favoritos: Conta com coração"')
+    expect(anon).toContain('href="/entrar?next=%2Fprodutos%2Fcard-coracao"')
+
+    holder.userId = "comprador"
+    const buyer = await page(HomePage())
+    expect(buyer).toContain('aria-label="Guardar nos favoritos: Conta com coração"')
+    expect(buyer).toContain('aria-pressed="false"')
+
+    await t.query(`INSERT INTO "favorite" ("userId", "productId", "baselineCents") VALUES ('comprador', $1, 1000)`, [id])
+    const saved = await page(HomePage())
+    expect(saved).toContain('aria-label="Remover dos favoritos: Conta com coração"')
+    expect(saved).toContain('aria-pressed="true"')
+
+    holder.userId = "ana" // o dono do anúncio
+    expect(await page(HomePage())).not.toContain("favoritos: Conta com coração")
+
+    // o coração fica FORA do link do card (botão dentro de link não é HTML válido)
+    expect(saved).not.toMatch(/<a [^>]*href="\/produtos\/card-coracao"[^>]*>(?:(?!<\/a>)[\s\S])*<button/)
+  })
+
   it("anúncio pausado ou esgotado não aparece na home", async () => {
     await addListing({ title: "Pausado Secreto", status: "pausado" })
     await addListing({ title: "Esgotado Secreto", stock: 0 })
