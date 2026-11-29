@@ -1,3 +1,4 @@
+import "server-only"
 import type { PoolClient } from "@neondatabase/serverless"
 import { pool } from "@/lib/db"
 import { categories } from "@/lib/catalog"

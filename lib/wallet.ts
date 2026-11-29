@@ -1,3 +1,4 @@
+import "server-only"
 import type { PoolClient } from "@neondatabase/serverless"
 import { desc, eq, sql } from "drizzle-orm"
 import { db, pool } from "@/lib/db"

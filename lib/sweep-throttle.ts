@@ -1,3 +1,4 @@
+import "server-only"
 import { isRateLimited, recordFailure } from "@/lib/rate-limit"
 import { sweepAutoRelease, sweepDeliveryDeadline, sweepDisputeSla } from "@/lib/sla-sweeps"
 

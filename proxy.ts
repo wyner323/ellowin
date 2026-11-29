@@ -7,7 +7,28 @@ import type { NextRequest } from "next/server"
  * os <script> que a própria aplicação renderiza — os que o Next injeta para
  * hidratação já reconhecem esse nonce automaticamente.
  */
+/**
+ * Uma server action chega como POST com o cabeçalho `Next-Action`. O Next confere a origem, mas deixa passar (com aviso) quem NÃO
+ * manda `Origin`; aqui a regra é mais dura: ação sem origem do próprio site é recusada. Navegador sempre manda `Origin` num POST,
+ * então quem não manda não é uma página nossa. `Sec-Fetch-Site: same-origin` cobre o raro cliente que omite `Origin`.
+ */
+export function isForeignServerAction(request: Pick<NextRequest, "method" | "headers">): boolean {
+  if (request.method !== "POST" || !request.headers.has("next-action")) return false
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host")
+  const origin = request.headers.get("origin")
+  if (!origin) return request.headers.get("sec-fetch-site") !== "same-origin"
+  try {
+    return new URL(origin).host !== host
+  } catch {
+    return true
+  }
+}
+
 export function proxy(request: NextRequest) {
+  // Mapas de código nunca são servidos (defesa extra além de não gerá-los).
+  if (request.nextUrl.pathname.endsWith(".map")) return new NextResponse(null, { status: 404 })
+  if (isForeignServerAction(request)) return new NextResponse("Origem não permitida.", { status: 403 })
+
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64")
   // O Fast Refresh do Next em dev usa eval() para os módulos — sem isso o
   // hot reload quebra. Em produção o build não depende de eval.

@@ -1,3 +1,4 @@
+import "server-only"
 import { and, eq } from "drizzle-orm"
 import * as Sentry from "@sentry/nextjs"
 import { db } from "@/lib/db"

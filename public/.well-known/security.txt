@@ -1,0 +1,7 @@
+# Como reportar uma vulnerabilidade na Ellowin (RFC 9116)
+Contact: https://github.com/wyner323/ellowin/security/advisories/new
+Contact: https://ellowin.com.br/ajuda
+Expires: 2027-11-29T00:00:00.000Z
+Preferred-Languages: pt-BR, en
+Canonical: https://ellowin.com.br/.well-known/security.txt
+Policy: https://github.com/wyner323/ellowin/blob/main/SECURITY.md

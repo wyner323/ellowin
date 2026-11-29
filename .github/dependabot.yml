@@ -6,6 +6,10 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    # Espera alguns dias antes de propor uma versão recém-publicada: pacote sequestrado costuma ser retirado em horas (ataques de
+    # worm no npm em 2026). Correção de segurança ignora a espera.
+    cooldown:
+      default-days: 3
     groups:
       minor-and-patch:
         update-types: ["minor", "patch"]
@@ -13,3 +17,5 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 3

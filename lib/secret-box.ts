@@ -1,3 +1,4 @@
+import "server-only"
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto"
 import * as Sentry from "@sentry/nextjs"
 

@@ -1,3 +1,4 @@
+import "server-only"
 import { Resend } from "resend"
 
 const FROM = process.env.ELLOWIN_EMAIL_FROM ?? "Ellowin <onboarding@resend.dev>"

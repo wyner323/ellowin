@@ -1,3 +1,4 @@
+import "server-only"
 import { lt, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { otpCode, session, verification } from "@/lib/db/schema"

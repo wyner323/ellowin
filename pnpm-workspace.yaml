@@ -9,3 +9,11 @@ allowBuilds:
   esbuild: true
   msw: false
   unrs-resolver: true
+
+# Cadeia de suprimentos: não instala uma versão publicada há menos de 2 dias (pacotes sequestrados costumam ser retirados em horas).
+# Next e React ficam de fora para uma correção urgente de RCE entrar no mesmo dia (o audit da CI continua barrando o que tem falha conhecida).
+minimumReleaseAge: 2880
+minimumReleaseAgeExclude:
+  - next
+  - react
+  - react-dom

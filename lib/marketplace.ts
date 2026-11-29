@@ -812,7 +812,6 @@ export async function getSellerStorefront(slug: string) {
       level: sellerApplication.level,
       status: sellerApplication.status,
       displayName: user.displayName,
-      name: user.name,
       image: user.image,
       bio: user.bio,
       bannerUrl: user.bannerUrl,
