@@ -4,11 +4,13 @@ import { eq } from 'drizzle-orm'
 import { HEADER_CATEGORY_SLUGS, categories } from '@/lib/catalog'
 import { db } from '@/lib/db'
 import { sellerApplication, user as userTable } from '@/lib/db/schema'
+import { getListedGames } from '@/lib/market-stats'
 import { getStaff } from '@/lib/roles'
 import { readSession } from '@/lib/session'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { EllowinLogo } from '@/components/ellowin-logo'
+import { GamesMenu } from '@/components/games-menu'
 import { MobileNav } from '@/components/mobile-nav'
 import { SearchShortcut } from '@/components/search-shortcut'
 import { SearchSuggestions } from '@/components/search-suggestions'
@@ -17,6 +19,8 @@ import { UserMenu } from '@/components/user-menu'
 
 export async function SiteHeader() {
   const session = await readSession()
+  // Jogos com anúncio para o painel de "Contas de jogos" (leitura em cache de 60 s, igual à faixa da home).
+  const listedGames = await getListedGames(12).catch(() => [])
 
   // Só consultamos cargo e loja quando há sessão, para não pesar as páginas
   // públicas com duas queries por render.
@@ -137,15 +141,25 @@ export async function SiteHeader() {
         </Link>
         {categories
           .filter((category) => HEADER_CATEGORY_SLUGS.includes(category.slug))
-          .map((category) => (
-            <Link
-              key={category.slug}
-              href={`/catalogo/${category.slug}`}
-              className="text-sm text-muted-foreground transition-colors hover:text-primary"
-            >
-              {category.name}
-            </Link>
-          ))}
+          .map((category) =>
+            category.slug === 'contas' ? (
+              <GamesMenu
+                key={category.slug}
+                href={`/catalogo/${category.slug}`}
+                label={category.name}
+                games={listedGames}
+                className="text-sm text-muted-foreground transition-colors hover:text-primary"
+              />
+            ) : (
+              <Link
+                key={category.slug}
+                href={`/catalogo/${category.slug}`}
+                className="text-sm text-muted-foreground transition-colors hover:text-primary"
+              >
+                {category.name}
+              </Link>
+            ),
+          )}
         <Link href="/catalogo" className="text-sm text-muted-foreground transition-colors hover:text-primary">
           Todas as categorias
         </Link>
