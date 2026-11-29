@@ -9,6 +9,7 @@
 
 import { pathToFileURL } from "node:url"
 import { parseArgs } from "node:util"
+import { ADMIN, BUYER_FUNDS_CENTS, FIRST_ORDER_ID, JOURNEY_PRICE_CENTS, LAST_UNIT_PRICE_CENTS, LAST_UNIT_SLUG, MAX_BROWSER_SESSIONS, SELLER, buyerEmail, buyerId, journeySlug } from "./accounts.mjs"
 
 const GAMES = ["valorant", "counter-strike-2", "free-fire", "roblox", "fortnite", "league-of-legends", "minecraft", "steam"]
 // Só categorias que não exigem aprovação do vendedor.
@@ -22,7 +23,11 @@ const CATEGORIES = [
 export class SeedRefused extends Error {}
 
 /** `client.query(text, params)` no formato do `pg`. Devolve o que foi criado. */
-export async function seedLoadtest(client, { sellers = 20, products = 300 } = {}) {
+export async function seedLoadtest(client, { sellers = 20, products = 300, buyers = 0, password = "" } = {}) {
+  if (password && password.length < 12) throw new SeedRefused("RECUSADO: a senha das contas sintéticas precisa ter pelo menos 12 caracteres.")
+  if (buyers > 0 && !password) throw new SeedRefused("RECUSADO: para criar compradores é preciso a senha (LOADTEST_PASSWORD).")
+  if (buyers > MAX_BROWSER_SESSIONS) throw new SeedRefused(`RECUSADO: no máximo ${MAX_BROWSER_SESSIONS} compradores.`)
+
   const existing = await client.query(`SELECT count(*)::int AS n FROM "user"`)
   if (existing.rows[0].n > 0) {
     throw new SeedRefused(
@@ -74,8 +79,54 @@ export async function seedLoadtest(client, { sellers = 20, products = 300 } = {}
         variants++
       }
     }
+    // Contas que entram (só para o agente de navegador): comprador com saldo, vendedor e admin com a MESMA senha, que vem de fora.
+    let accounts = 0
+    if (password) {
+      const { hashPassword } = await import("better-auth/crypto")
+      const hash = await hashPassword(password)
+
+      const addAccount = async (id) => {
+        await client.query(`INSERT INTO "account" ("id", "accountId", "providerId", "userId", "password") VALUES ($1, $2, 'credential', $2, $3)`, [`acc-${id}`, id, hash])
+        accounts++
+      }
+      const addPerson = async ({ id, email, name, displayName, role = "user", cpf, phone }) => {
+        await client.query(`INSERT INTO "user" ("id", "name", "email", "emailVerified", "displayName", "role") VALUES ($1, $2, $3, true, $4, $5)`, [id, name, email, displayName, role])
+        await client.query(`INSERT INTO "profile" ("userId", "fullName", "cpf", "phone", "birthDate", "phoneVerified") VALUES ($1, $2, $3, $4, '1990-01-01', true)`, [id, name, cpf, phone])
+        await addAccount(id)
+      }
+
+      // O vendedor das jornadas (o mesmo semeado acima) passa a poder entrar.
+      await addAccount(SELLER.id)
+      await addPerson({ ...ADMIN, name: "Admin de carga", displayName: "AdminCarga", role: "admin", cpf: "90000000900", phone: "11900000900" })
+
+      for (let b = 1; b <= buyers; b++) {
+        const id = buyerId(b)
+        await addPerson({ id, email: buyerEmail(b), name: `Comprador de carga ${b}`, displayName: `CompradorCarga${b}`, cpf: String(91_000_000_000 + b), phone: String(11_910_000_000 + b) })
+        await client.query(`INSERT INTO "wallet" ("userId", "availableCents") VALUES ($1, $2)`, [id, BUYER_FUNDS_CENTS])
+        await client.query(
+          `INSERT INTO "wallet_transaction" ("userId", "kind", "amountCents", "balanceAfterCents", "description") VALUES ($1, 'deposito', $2, $2, 'Depósito sintético do teste de carga')`,
+          [id, BUYER_FUNDS_CENTS],
+        )
+      }
+
+      // Anúncios das jornadas (um por comprador) e o de UMA unidade para a corrida. Conta de entrega manual, do vendedor das jornadas.
+      const addListing = async (slug, title, stock, priceCents) => {
+        const created = await client.query(
+          `INSERT INTO "product" ("sellerId", "slug", "title", "categorySlug", "game", "description", "deliveryType", "deliveryTime", "accountOrigin", "status")
+           VALUES ($1, $2, $3, 'contas', 'valorant', 'Anúncio sintético para a jornada do agente de navegador.', 'manual', 'Até 24 horas', 'criador_sem_recuperacao', 'ativo') RETURNING "id"`,
+          [SELLER.id, slug, title],
+        )
+        await client.query(`INSERT INTO "product_variant" ("productId", "label", "priceCents", "stock") VALUES ($1, 'Conta de carga', $2, $3)`, [created.rows[0].id, priceCents, stock])
+      }
+      for (let j = 1; j <= buyers; j++) await addListing(journeySlug(j), `Conta de jornada ${j}`, 5, JOURNEY_PRICE_CENTS)
+      await addListing(LAST_UNIT_SLUG, "Conta da última unidade", 1, LAST_UNIT_PRICE_CENTS)
+
+      // Pedidos reais nunca recebem os números 1–5 (a conferência da carteira os trata como semente antiga de demonstração).
+      await client.query(`SELECT setval(pg_get_serial_sequence('"order"', 'id'), $1)`, [FIRST_ORDER_ID])
+    }
+
     await client.query("COMMIT")
-    return { sellers, products, variants }
+    return { sellers, products, variants, accounts, buyers: password ? buyers : 0 }
   } catch (error) {
     await client.query("ROLLBACK")
     throw error
@@ -84,7 +135,13 @@ export async function seedLoadtest(client, { sellers = 20, products = 300 } = {}
 
 async function cli() {
   const { values } = parseArgs({
-    options: { "banco-descartavel": { type: "boolean", default: false }, vendedores: { type: "string", default: "20" }, anuncios: { type: "string", default: "300" } },
+    options: {
+      "banco-descartavel": { type: "boolean", default: false },
+      vendedores: { type: "string", default: "20" },
+      anuncios: { type: "string", default: "300" },
+      // Para o agente de navegador: contas que entram. A senha vem de LOADTEST_PASSWORD (nunca de argumento nem de arquivo do repositório).
+      compradores: { type: "string", default: "0" },
+    },
   })
   const url = process.env.LOADTEST_DATABASE_URL?.trim()
   if (!url) {
@@ -100,8 +157,13 @@ async function cli() {
   const client = new pg.Client({ connectionString: url, options: "-c timezone=UTC" })
   await client.connect()
   try {
-    const done = await seedLoadtest(client, { sellers: Number(values.vendedores), products: Number(values.anuncios) })
-    console.log(`Semeado em ${new URL(url).host}: ${done.sellers} vendedores, ${done.products} anúncios, ${done.variants} itens.`)
+    const done = await seedLoadtest(client, {
+      sellers: Number(values.vendedores),
+      products: Number(values.anuncios),
+      buyers: Number(values.compradores),
+      password: process.env.LOADTEST_PASSWORD ?? "",
+    })
+    console.log(`Semeado em ${new URL(url).host}: ${done.sellers} vendedores, ${done.products} anúncios, ${done.variants} itens, ${done.buyers} compradores com saldo, ${done.accounts} contas que entram.`)
     return 0
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))

@@ -10,9 +10,10 @@ import { abuso } from "./agents/abuso.mjs"
 import { busca } from "./agents/busca.mjs"
 import { leitura } from "./agents/leitura.mjs"
 import { sondagem } from "./agents/sondagem.mjs"
-import { makeClient, sitemapPaths } from "./client.mjs"
+import { makeClient } from "./client.mjs"
 import { expectedRequests, runLoad, summarize, weightedPick } from "./engine.mjs"
-import { PROFILES, assertProfileAllowed, assertSyntheticCatalog, assertTargetAllowed, peakRps, totalSeconds, verifyTargetMarker } from "./guard.mjs"
+import { PROFILES, assertProfileAllowed, assertTargetAllowed, peakRps, totalSeconds } from "./guard.mjs"
+import { verifyTargetReady } from "./target.mjs"
 
 export const LOAD_AGENTS = { leitura, busca }
 export const CHECK_AGENTS = { sondagem, abuso }
@@ -137,20 +138,12 @@ export async function main(argv, env = process.env, deps = {}) {
 
   const client = makeClient(origin, { bypassSecret: env.VERCEL_AUTOMATION_BYPASS_SECRET ?? "" })
 
-  try {
-    await verifyTargetMarker(origin, { fetchImpl: deps.fetchImpl ?? fetch, headers: client.headers })
-  } catch (error) {
-    out(error instanceof Error ? error.message : String(error))
-    return { exitCode: 2 }
-  }
-
-  // O banco por trás do alvo: todo anúncio listado tem que ser sintético. Sem conseguir ler o sitemap, não há prova: recusa.
+  // O alvo prova que é um deploy de teste (selo) e que o banco por trás é descartável (todo anúncio listado é sintético).
   let syntheticListings = 0
   try {
-    syntheticListings = assertSyntheticCatalog(await sitemapPaths(client))
+    syntheticListings = await verifyTargetReady(origin, client, { fetchImpl: deps.fetchImpl ?? fetch })
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    out(message.startsWith("RECUSADO") ? message : `RECUSADO: não consegui conferir o catálogo do alvo (${message}). Sem essa prova de que o banco é descartável, o teste não roda.`)
+    out(error instanceof Error ? error.message : String(error))
     return { exitCode: 2 }
   }
 

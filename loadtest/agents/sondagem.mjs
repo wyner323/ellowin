@@ -171,9 +171,11 @@ export const sondagem = {
       for (const path of paths) {
         const res = await client.request(path)
         const text = await res.text()
-        const redirected = res.status >= 300 && res.status < 400 && /\/entrar/.test(res.headers.get("location") ?? "")
-        // O Next também pode responder 200 com um redirecionamento embutido no fluxo de streaming: aceita só se não houver conteúdo privado.
-        const embedded = res.status === 200 && /NEXT_REDIRECT|\/entrar/.test(text) && !/Saldo|Meus pedidos|Painel do vendedor/i.test(text)
+        // O login (/entrar) ou a vitrine (/): as áreas de equipe mandam o anônimo para a home de propósito, para não revelar que existem.
+        const redirected = res.status >= 300 && res.status < 400 && /^\/(entrar([/?]|$)|(\?.*)?$)/.test(res.headers.get("location") ?? "")
+        // Páginas com carregamento (loading.tsx) respondem 200 e redirecionam no fluxo de streaming (NEXT_REDIRECT + meta refresh):
+        // vale se o destino é o login/a home e nenhum dado privado veio na página.
+        const embedded = res.status === 200 && /NEXT_REDIRECT;replace;\/(entrar[^;]*)?;307/.test(text) && !/R\$\s?\d|Dados da entrega/.test(text)
         const denied = [401, 403, 404].includes(res.status)
         if (!(redirected || embedded || denied)) bad.push(`${path} = ${res.status}`)
       }
@@ -234,7 +236,8 @@ export const sondagem = {
         const res = await client.request(path, { method })
         await res.arrayBuffer()
         if (res.status >= 500) bad.push(`${method} ${path} = ${res.status}`)
-        if (["PUT", "DELETE", "PATCH"].includes(method) && res.status >= 200 && res.status < 300) bad.push(`${method} ${path} aceito (${res.status})`)
+        // Página do Next ignora o método e devolve a própria página (nada é gravado); em rota de API, método não previsto tem que ser recusado.
+        if (path.startsWith("/api/") && ["PUT", "DELETE", "PATCH"].includes(method) && res.status >= 200 && res.status < 300) bad.push(`${method} ${path} aceito (${res.status})`)
       }
       return { ok: bad.length === 0, detalhe: bad.length ? joinList(bad) : "ok" }
     })

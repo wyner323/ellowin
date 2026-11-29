@@ -226,7 +226,11 @@ function startFake(mode: "seguro" | "falhas" | "lento" | "quebrado", opts: { ann
     if (pathname === "/api/auth/get-session") return send(200, "null")
     if (pathname.startsWith("/api/auth/")) return send(mode === "falhas" ? 200 : 404, "")
     if (["/painel/vendedor", "/admin", "/admin/conferencia", "/admin/disputas", "/admin/usuarios", "/carteira", "/pedidos", "/conta", "/favoritos", "/painel/vendedor/vendas/exportar", "/painel/vendedor/extrato/exportar"].includes(pathname)) {
-      return mode === "falhas" ? send(200, "Saldo R$ 10 Meus pedidos") : send(307, "", { location: "/entrar?next=" + pathname })
+      if (mode === "falhas") return send(200, "Saldo disponível R$ 10,00 Dados da entrega")
+      // o que o app de verdade faz: staff anônimo vai para a home; páginas com loading redirecionam no streaming (status 200)
+      if (pathname.startsWith("/admin")) return send(307, "", { location: "/" })
+      if (pathname === "/carteira" || pathname === "/pedidos") return send(200, "<html>NEXT_REDIRECT;replace;/entrar;307;</html>")
+      return send(307, "", { location: "/entrar?next=" + pathname })
     }
     if (pathname === "/busca") return send(200, mode === "falhas" ? `<p>${url.searchParams.get("q") ?? ""}</p>` : "<p>resultado</p>")
     if (pathname === "/api/busca/sugestoes") return send(200, `{"suggestions":[]}`, { "content-type": "application/json" })

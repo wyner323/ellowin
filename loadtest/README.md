@@ -1,6 +1,6 @@
 # Teste de carga e de segurança (agentes)
 
-Quatro agentes em Node puro (sem instalar nada: usam o `fetch` do Node) que testam um **deploy de preview** do Ellowin com um **banco descartável**. Nunca a produção.
+Dois corredores: o **HTTP** (quatro agentes, abaixo) e o de **navegador** (seção própria mais adiante, para o que exige sessão: login, compra, corrida da última unidade). Os quatro agentes HTTP são em Node puro (sem instalar nada: usam o `fetch` do Node) que testam um **deploy de preview** do Ellowin com um **banco descartável**. Nunca a produção.
 
 | Agente | O que faz | Volume |
 |---|---|---|
@@ -11,7 +11,7 @@ Quatro agentes em Node puro (sem instalar nada: usam o `fetch` do Node) que test
 
 A carga é **modelo aberto**: os pedidos chegam na taxa do perfil mesmo que o servidor fique lento (como visitantes de verdade). Se o alvo passa de 25% de erros nas últimas 50 respostas, ou o p95 passa de 15 s, o corredor **para sozinho**.
 
-## Perfis
+## Agentes HTTP: perfis
 
 | Perfil | Pico | Duração | Pede aviso à Vercel |
 |---|---|---|---|
@@ -41,11 +41,12 @@ A carga é **modelo aberto**: os pedidos chegam na taxa do perfil mesmo que o se
    corepack pnpm db:migrate
    ```
 
-3. **Dados sintéticos** (recusa qualquer banco que já tenha usuário):
+3. **Dados sintéticos** (recusa qualquer banco que já tenha usuário). Para o agente de navegador acrescente `--compradores N` e a senha das contas sintéticas (invente uma de 12+ caracteres; ela só vale neste banco descartável e fica só no seu terminal):
 
    ```powershell
    $env:LOADTEST_DATABASE_URL = "COLE-A-URL-DO-BANCO-NOVO"
-   corepack pnpm loadtest:seed --banco-descartavel
+   $env:LOADTEST_PASSWORD = "SENHA-INVENTADA-DE-12-OU-MAIS"
+   corepack pnpm loadtest:seed --banco-descartavel --compradores 10
    ```
 
 4. **Vercel → um branch só para isso** (ex.: `loadtest`), e em *Settings → Environment Variables* defina com escopo **Preview** e esse branch:
@@ -83,8 +84,48 @@ A política de uso da Vercel pede que testes de carga relevantes sejam combinado
 - Pause ou apague o deploy do branch `loadtest` e **apague o projeto da Neon** (ele não tem dado real, mas não precisa ficar).
 - Compare rodadas: o número só vale contra o da rodada anterior no mesmo preview. Produção tem outra rede, cache de CDN e banco.
 
-## O que isto ainda NÃO cobre (próxima etapa)
+## Agente de navegador (sessões de verdade)
 
-- **Ações que exigem sessão** (login, cadastro, compra, saque, disputa): são server actions do Next, que só uma página consegue chamar. Elas já têm testes de corrida em Postgres real (`app/actions/concurrency.pg.test.ts`) e de ponta a ponta (`e2e/`). O próximo agente deve ser um **navegador** (Playwright) com várias sessões em paralelo contra este mesmo preview, usando as contas sintéticas.
-- **Limite de tentativas de login por IP** (`lib/rate-limit.ts`): só se vê com o agente de navegador.
-- Os agentes foram validados contra um **site de mentira** (uma versão correta e uma com falhas plantadas) e a trava de cada regra foi quebrada de propósito para provar que os testes reclamam. Eles ainda **não rodaram contra o app real**: isso acontece na primeira vez que você apontar para o preview.
+Playwright com várias sessões ao mesmo tempo, usando os mesmos botões e rótulos dos testes de ponta a ponta (`e2e/`). Cobre o que o corredor HTTP não alcança (as server actions):
+
+| Cenário | O que faz | O que reprova |
+|---|---|---|
+| `jornada` | Cada comprador, em paralelo: entra, navega, abre o anúncio, compra (dinheiro em custódia), o vendedor entrega, o comprador confirma e avalia, o vendedor responde e um visitante vê a avaliação. | qualquer passo que falhe, erro de JavaScript, resposta 5xx |
+| `ultima-unidade` | Todos clicam em "Confirmar compra" no mesmo instante no anúncio de **uma** unidade. | diferente de exatamente 1 vencedor, ou perdedor sem recusa na tela |
+| `conferencia` | O admin abre a "Conferência da carteira" (a mesma checagem que roda em produção) depois da movimentação. | qualquer inconsistência de dinheiro |
+| `forca-bruta` | Senha errada na mesma conta e em várias contas inexistentes: o limite de tentativas tem que aparecer. **Bloqueia o login deste IP por ~10 min.** | não bloquear |
+
+```powershell
+$env:LOADTEST_PASSWORD = "A-MESMA-SENHA-DO-SEMEADOR"
+corepack pnpm loadtest:browser --alvo https://SEU-PREVIEW.vercel.app --sessoes 5
+# só alguns cenários / outro navegador:
+corepack pnpm loadtest:browser --alvo https://SEU-PREVIEW.vercel.app --sessoes 5 --cenarios jornada,conferencia --canal chrome
+```
+
+- **Navegador:** o padrão é o Chromium do Playwright (`pnpm exec playwright install chromium` baixa uma vez); `--canal chrome` usa o Chrome instalado.
+- **Limites:** até 25 sessões; **acima de 10 exige `--avisei-vercel`**. O login tem limite por IP (30 em 10 min) e cada sessão, o vendedor e o admin gastam uma entrada: repetir a rodada em seguida esbarra nesse limite, e o relatório diz isso ("login recusado pelo limite de tentativas deste IP"). Espere ~10 min.
+- **Uma rodada por banco para a corrida:** a última unidade só existe uma vez. Para repetir a corrida, semeie um banco novo. A `jornada` pode repetir (cada rodada usa texto próprio; há 5 unidades por anúncio de jornada).
+- Mesmas travas do corredor HTTP (produção recusada, selo de teste, catálogo sintético) antes de abrir o navegador. Capturas de tela das falhas ficam em `loadtest/results/…-navegador-capturas/`.
+- A parte "Avisos (passaram, mas olhe)" do relatório lista o que só deu certo ao recarregar a página.
+
+### Rodar tudo na sua máquina (sem Vercel nem Neon)
+
+Com um Postgres descartável local (o mesmo `PG_TEST_URL` dos testes de concorrência) e `pnpm build` feito:
+
+```powershell
+$env:PG_TEST_URL = "postgresql://postgres:postgres@localhost:5432/postgres"
+$env:LOADTEST_PASSWORD = "SENHA-INVENTADA-DE-12-OU-MAIS"
+corepack pnpm loadtest:local --compradores 8        # semeia o banco ellowin_lt e sobe o app em http://localhost:3200
+
+# em outro terminal:
+corepack pnpm loadtest --alvo http://localhost:3200 --agentes sondagem,abuso
+corepack pnpm loadtest:browser --alvo http://localhost:3200 --sessoes 8 --avisei-vercel --canal chrome
+```
+
+(`--avisei-vercel` aqui é só para passar de 10 sessões; localmente não há Vercel para avisar.) Foi assim que os agentes foram validados contra o app real: os 18 pontos da sondagem, as rajadas, 8 jornadas completas em paralelo, a corrida da última unidade (1 vencedor, 7 recusados) e a conferência da carteira, que reprovou quando adulterei R$ 1,00 numa carteira no banco de teste.
+
+## O que isto ainda NÃO cobre
+
+- **Saque, disputa, cadastro e verificação de e-mail** no navegador: a jornada cobre compra, entrega, confirmação, avaliação e resposta; as outras ações têm testes de corrida em Postgres real (`app/actions/concurrency.pg.test.ts`) e de ponta a ponta (`e2e/`).
+- **Rede real:** rodando na sua máquina contra `localhost`, a latência não inclui a ida e volta até os EUA nem o cache da CDN; os números de um preview da Vercel são os que valem.
+- Os agentes foram validados contra um **site de mentira** (uma versão correta e uma com falhas plantadas, com a trava de cada regra quebrada de propósito) e contra o **app real em Postgres local**. Ainda não rodaram contra um **preview da Vercel**: isso acontece na primeira vez que você apontar para o seu.
