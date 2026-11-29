@@ -20,6 +20,7 @@ import { categoryRule, describeBuyerInfo, sanitizeBuyerInfo } from "@/lib/catego
 import { hoursForDeliveryTime } from "@/lib/delivery"
 import { AUTO_RELEASE_DAYS, formatCents, splitOrderAmount } from "@/lib/money"
 import { notifyLowStock, notifyOrder } from "@/lib/notify"
+import { parsePurchaseQuantity } from "@/lib/purchase-limits"
 import { hitRateLimit } from "@/lib/rate-limit"
 import { encryptField, isEncrypted } from "@/lib/secret-box"
 import { accountBlock, getUserId } from "@/lib/session"
@@ -58,13 +59,21 @@ const MAX_BUYER_CANCELS_PER_HOUR = 10
  *
  * `buyerInfo` são os dados que a categoria pede ao comprador (ID do jogador numa recarga...): só as chaves da categoria entram,
  * limpas e com tamanho máximo, e um campo obrigatório vazio recusa a compra. Ficam em `order_buyer_info` e no chat do pedido.
+ *
+ * `quantity` (1 a MAX_PURCHASE_QUANTITY): N unidades viram N pedidos comuns, um por unidade, na MESMA transação (ou entram todos ou
+ * nenhum). Cada pedido tem a própria custódia, prazo, entrega, confirmação e disputa; o saldo, o estoque e os tetos de volume
+ * contam as N unidades. `orderId` é o primeiro pedido e `orderIds` todos.
  */
 export async function purchase(
   variantId: number,
   expectedPriceCents: number,
   buyerInfo?: Record<string, string>,
-): Promise<ActionResult & { orderId?: number }> {
+  quantity?: number,
+): Promise<ActionResult & { orderId?: number; orderIds?: number[] }> {
   const buyerId = await getUserId()
+
+  const units = parsePurchaseQuantity(quantity)
+  if (units === null) return { ok: false, field: "quantity", error: "Quantidade inválida." }
 
   if (!Number.isInteger(expectedPriceCents) || expectedPriceCents < 1)
     return { ok: false, error: "Não foi possível confirmar o preço. Atualize a página." }
@@ -72,21 +81,24 @@ export async function purchase(
   const blocked = await accountBlock(buyerId, "comprar")
   if (blocked) return blocked
 
-  if (!(await hitRateLimit(`purchase:${buyerId}`, MAX_PURCHASES_PER_HOUR, 60 * 60)))
-    return { ok: false, error: "Muitas compras em pouco tempo. Tente novamente mais tarde." }
+  // Cada unidade conta no teto por hora (comprar 5 de uma vez gasta 5 das 20 compras).
+  for (let unit = 0; unit < units; unit++) {
+    if (!(await hitRateLimit(`purchase:${buyerId}`, MAX_PURCHASES_PER_HOUR, 60 * 60)))
+      return { ok: false, error: "Muitas compras em pouco tempo. Tente novamente mais tarde." }
+  }
 
   const [open] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(order)
     .where(and(eq(order.buyerId, buyerId), eq(order.status, "aguardando_entrega")))
-  if ((open?.n ?? 0) >= MAX_OPEN_ORDERS_PER_BUYER)
+  if ((open?.n ?? 0) + units > MAX_OPEN_ORDERS_PER_BUYER)
     return {
       ok: false,
       error: "Você já tem muitos pedidos aguardando entrega. Espere alguma entrega ou cancele um pedido antes de comprar mais.",
     }
 
   try {
-    const { orderId, automatic } = await withTransaction(async (client) => {
+    const { orderIds, automatic } = await withTransaction(async (client) => {
       const { rows } = await client.query<{
         id: number
         productId: number
@@ -116,6 +128,8 @@ export async function purchase(
       if (!variant.active || variant.status !== "ativo")
         throw new PurchaseError("Este item não está mais disponível.")
       if (variant.stock < 1) throw new PurchaseError("Item esgotado.")
+      if (variant.stock < units)
+        throw new PurchaseError(`Só há ${variant.stock} ${variant.stock === 1 ? "unidade disponível" : "unidades disponíveis"} deste item.`)
       if (variant.sellerId === buyerId)
         throw new PurchaseError("Você não pode comprar o seu próprio anúncio.")
       // Categoria restrita: o vendedor precisa estar aprovado NESTE momento (uma aprovação revogada pausa os anúncios, e aqui
@@ -136,109 +150,124 @@ export async function purchase(
       // A liberação automática (autoReleaseAt) só começa a contar na entrega — ver markDelivered —,
       // para o comprador ter sempre os dias completos para conferir.
       const deliveryHours = hoursForDeliveryTime(variant.deliveryTime)
-      const deliveryDueAt =
-        deliveryHours != null ? new Date(Date.now() + deliveryHours * 60 * 60 * 1000) : null
-
-      const inserted = await client.query<{ id: number }>(
-        `INSERT INTO "order"
-           ("buyerId", "sellerId", "productId", "variantId", "productTitle",
-            "variantLabel", "amountCents", "feeCents", "sellerNetCents",
-            "status", "deliveryDueAt")
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'aguardando_entrega', $10)
-         RETURNING "id"`,
-        [
-          buyerId,
-          variant.sellerId,
-          variant.productId,
-          variant.id,
-          variant.title,
-          variant.label,
-          amountCents,
-          feeCents,
-          sellerNetCents,
-          deliveryDueAt,
-        ],
-      )
-
-      const newOrderId = inserted.rows[0].id
 
       // Conta de jogo: o que o vendedor declarou sobre a procedência na hora em que o comprador pagou fica registrado no
       // pedido (mensagem do sistema), mesmo que ele edite o anúncio depois. É declaração, a Ellowin não confere.
       const originNote = categoryRule(variant.categorySlug).declaresOrigin ? originPurchaseNote(variant.accountOrigin) : null
-      if (originNote) {
-        await client.query(`INSERT INTO "order_message" ("orderId", "authorRole", "body") VALUES ($1, 'system', $2)`, [newOrderId, originNote])
-      }
 
       // O que o comprador informou fica no pedido (para o vendedor entregar), no quadro "Dados informados pelo comprador".
       // A mensagem de sistema do chat NUNCA leva o texto dele: o chat mostra "system" como aviso da própria Ellowin, e um
       // comprador mal-intencionado escreveria ali "a Ellowin autorizou a entrega fora da plataforma". Só os NOMES dos campos entram.
-      if (cleanInfo && Object.keys(cleanInfo.info).length > 0) {
-        await client.query(`INSERT INTO "order_buyer_info" ("orderId", "info") VALUES ($1, $2::jsonb)`, [newOrderId, JSON.stringify(cleanInfo.info)])
-        const labels = describeBuyerInfo(variant.categorySlug, cleanInfo.info).map((l) => l.label.toLowerCase())
-        await client.query(`INSERT INTO "order_message" ("orderId", "authorRole", "body") VALUES ($1, 'system', $2)`, [
+      const hasInfo = cleanInfo !== null && Object.keys(cleanInfo.info).length > 0
+      const infoLabels = hasInfo ? describeBuyerInfo(variant.categorySlug, cleanInfo.info).map((l) => l.label.toLowerCase()) : []
+
+      // Um pedido comum por unidade, todos na mesma transação (ou entram todos ou nenhum: "Saldo insuficiente" na 3ª desfaz as 3).
+      const orderIds: number[] = []
+      for (let unit = 0; unit < units; unit++) {
+        const deliveryDueAt =
+          deliveryHours != null ? new Date(Date.now() + deliveryHours * 60 * 60 * 1000) : null
+
+        const inserted = await client.query<{ id: number }>(
+          `INSERT INTO "order"
+             ("buyerId", "sellerId", "productId", "variantId", "productTitle",
+              "variantLabel", "amountCents", "feeCents", "sellerNetCents",
+              "status", "deliveryDueAt")
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'aguardando_entrega', $10)
+           RETURNING "id"`,
+          [
+            buyerId,
+            variant.sellerId,
+            variant.productId,
+            variant.id,
+            variant.title,
+            variant.label,
+            amountCents,
+            feeCents,
+            sellerNetCents,
+            deliveryDueAt,
+          ],
+        )
+
+        const newOrderId = inserted.rows[0].id
+
+        if (originNote) {
+          await client.query(`INSERT INTO "order_message" ("orderId", "authorRole", "body") VALUES ($1, 'system', $2)`, [newOrderId, originNote])
+        }
+
+        if (cleanInfo && hasInfo) {
+          await client.query(`INSERT INTO "order_buyer_info" ("orderId", "info") VALUES ($1, $2::jsonb)`, [newOrderId, JSON.stringify(cleanInfo.info)])
+          await client.query(`INSERT INTO "order_message" ("orderId", "authorRole", "body") VALUES ($1, 'system', $2)`, [
+            newOrderId,
+            `O comprador preencheu na compra: ${infoLabels.join(", ")}. O conteúdo está no quadro do pedido.`,
+          ])
+        }
+
+        await moveToEscrow(
+          client,
+          buyerId,
+          amountCents,
+          `Compra em custódia — ${variant.title} (${variant.label})`,
           newOrderId,
-          `O comprador preencheu na compra: ${labels.join(", ")}. O conteúdo está no quadro do pedido.`,
-        ])
+        )
+        orderIds.push(newOrderId)
       }
 
-      await moveToEscrow(
-        client,
-        buyerId,
-        amountCents,
-        `Compra em custódia — ${variant.title} (${variant.label})`,
-        newOrderId,
-      )
-
       await client.query(
-        `UPDATE "product_variant" SET "stock" = "stock" - 1 WHERE "id" = $1`,
-        [variant.id],
+        `UPDATE "product_variant" SET "stock" = "stock" - $2 WHERE "id" = $1`,
+        [variant.id, units],
       )
 
       // Entrega automática (docs/entrega-automatica.md): o item do estoque é reservado e entregue AQUI, na mesma
       // transação que moveu o dinheiro para a custódia. Sem item disponível a compra inteira desfaz, mesmo que o
-      // campo `stock` diga que há: vender o que não se pode entregar fica impossível.
+      // campo `stock` diga que há: vender o que não se pode entregar fica impossível. Cada unidade leva o seu item.
       // Enquanto a migração 0011 não foi aplicada (sem a tabela do estoque) um anúncio "automático" antigo segue o fluxo
       // de antes (aguardando entrega, o vendedor entrega à mão) em vez de parar de vender; a migração converte esses anúncios.
       const automatic = variant.deliveryType === "automatica" && (await stockTableExistsIn(client))
       if (automatic) {
-        const plain = await claimStockItem(client, variant.id, newOrderId)
-        if (plain === null) throw new PurchaseError("Item esgotado.")
-        const deliveredAt = new Date()
-        await client.query(
-          `UPDATE "order"
-              SET "status" = 'entregue', "deliveryPayload" = $2, "deliveredAt" = $3, "autoReleaseAt" = $4
-            WHERE "id" = $1 AND "status" = 'aguardando_entrega'`,
-          [
-            newOrderId,
-            encryptField(plain, `order:${newOrderId}`),
-            deliveredAt,
-            new Date(deliveredAt.getTime() + AUTO_RELEASE_DAYS * 24 * 60 * 60 * 1000),
-          ],
-        )
-        await client.query(
-          `INSERT INTO "order_message" ("orderId", "authorRole", "body") VALUES ($1, 'system', $2)`,
-          [newOrderId, "Entrega automática: os dados foram entregues no momento da compra."],
-        )
+        for (const newOrderId of orderIds) {
+          const plain = await claimStockItem(client, variant.id, newOrderId)
+          if (plain === null) throw new PurchaseError("Item esgotado.")
+          const deliveredAt = new Date()
+          await client.query(
+            `UPDATE "order"
+                SET "status" = 'entregue', "deliveryPayload" = $2, "deliveredAt" = $3, "autoReleaseAt" = $4
+              WHERE "id" = $1 AND "status" = 'aguardando_entrega'`,
+            [
+              newOrderId,
+              encryptField(plain, `order:${newOrderId}`),
+              deliveredAt,
+              new Date(deliveredAt.getTime() + AUTO_RELEASE_DAYS * 24 * 60 * 60 * 1000),
+            ],
+          )
+          await client.query(
+            `INSERT INTO "order_message" ("orderId", "authorRole", "body") VALUES ($1, 'system', $2)`,
+            [newOrderId, "Entrega automática: os dados foram entregues no momento da compra."],
+          )
+        }
         await syncStock(client, variant.id)
       }
 
-      return { orderId: newOrderId, automatic }
+      return { orderIds, automatic }
     })
 
     // Um único aviso para entrega automática (o texto já diz que foi entregue): não manda também "pedido entregue".
-    notifyOrder("order_created", orderId, { automatic })
+    for (const id of orderIds) notifyOrder("order_created", id, { automatic })
     notifyLowStock(variantId)
 
     revalidatePath("/pedidos")
     revalidatePath("/carteira")
     if (automatic) revalidatePath("/painel/vendedor/vendas")
 
+    const many = orderIds.length > 1
     return {
       ok: true,
-      message: automatic
-        ? "Compra realizada. Os dados da entrega já estão no pedido e o valor ficou em custódia."
-        : "Compra realizada. O valor ficou em custódia.",
-      orderId,
+      message: many
+        ? `${orderIds.length} pedidos criados, um por unidade. ${automatic ? "Os dados das entregas já estão nos pedidos e o" : "O"} valor ficou em custódia.`
+        : automatic
+          ? "Compra realizada. Os dados da entrega já estão no pedido e o valor ficou em custódia."
+          : "Compra realizada. O valor ficou em custódia.",
+      orderId: orderIds[0],
+      orderIds,
     }
   } catch (error) {
     // Só as recusas esperadas chegam ao comprador com o texto original; erro do banco ou da carteira

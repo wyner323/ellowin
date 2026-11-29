@@ -165,6 +165,40 @@ describe.skipIf(!URL_)("concorrência em Postgres real", () => {
     await expectMoneyBalanced()
   }, 120_000)
 
+  it("várias unidades ao mesmo tempo: 2 compradores pedem 3 de 5, só um leva as 3 (tudo ou nada), a sobra nunca fica negativa e o dinheiro fecha", async () => {
+    for (let round = 0; round < ROUNDS; round++) {
+      await addUser(`q${round}a`, { funds: 50_000 })
+      await addUser(`q${round}b`, { funds: 50_000 })
+      const { variantId } = await listing({ stock: 5 })
+
+      const results = await Promise.all([
+        as(`q${round}a`, () => purchase(variantId, 10_000, undefined, 3)),
+        as(`q${round}b`, () => purchase(variantId, 10_000, undefined, 3)),
+      ])
+
+      expect(results.filter((r) => r.ok), `rodada ${round}: ${JSON.stringify(results)}`).toHaveLength(1)
+      expect(results.find((r) => !r.ok)?.error).toBe("Só há 2 unidades disponíveis deste item.")
+      expect(await ordersOf(variantId)).toHaveLength(3)
+      expect(await stockOf(variantId)).toBe(2)
+    }
+    await expectMoneyBalanced()
+  }, 120_000)
+
+  it("a mesma pessoa clica duas vezes em 'comprar 3' (estoque 5): um lote de 3 pedidos só", async () => {
+    await addUser("dc", { funds: 50_000 })
+    const { variantId } = await listing({ stock: 5 })
+    const results = await Promise.all([
+      as("dc", () => purchase(variantId, 10_000, undefined, 3)),
+      as("dc", () => purchase(variantId, 10_000, undefined, 3)),
+    ])
+    expect(results.filter((r) => r.ok)).toHaveLength(1)
+    expect(await ordersOf(variantId)).toHaveLength(3)
+    expect(await stockOf(variantId)).toBe(2)
+    const w = await one<{ availableCents: number; heldCents: number }>(`SELECT "availableCents", "heldCents" FROM "wallet" WHERE "userId" = 'dc'`)
+    expect(w).toEqual({ availableCents: 20_000, heldCents: 30_000 })
+    await expectMoneyBalanced()
+  }, 120_000)
+
   it("confirmar o recebimento duas vezes ao mesmo tempo (ou junto com a liberação automática) paga o vendedor UMA vez", async () => {
     for (let round = 0; round < ROUNDS; round++) {
       await addUser(`p${round}`, { funds: 50_000 })

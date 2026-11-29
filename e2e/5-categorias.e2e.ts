@@ -109,6 +109,31 @@ test.describe("recarga por ID", () => {
     expect(n).toBe(1)
   })
 
+  test("quantidade: o total acompanha, o teto é o estoque e 2 unidades viram 2 pedidos separados", async ({ page }) => {
+    const [{ before }] = await query<{ before: number }>(`SELECT count(*)::int AS before FROM "order" WHERE "productTitle" = $1`, [RECARGA.title])
+    await page.goto(`/produtos/${RECARGA.slug}`)
+    await page.getByLabel("ID ou apelido no jogo").fill("Fulano#1234")
+
+    const more = page.getByRole("button", { name: "Aumentar quantidade" })
+    const less = page.getByRole("button", { name: "Diminuir quantidade" })
+    await expect(less).toBeDisabled() // começa em 1
+    await more.click()
+    await more.click()
+    await expect(page.getByText("Total (3 × R$ 20,00)")).toBeVisible()
+    await expect(page.getByText("R$ 60,00").first()).toBeVisible()
+    await expect(page.getByText("Cada unidade vira um pedido separado")).toBeVisible()
+    await less.click()
+    await expect(page.getByText("Total (2 × R$ 20,00)")).toBeVisible()
+
+    await page.getByRole("button", { name: "Comprar agora" }).click()
+    await expect(page.getByRole("alertdialog")).toContainText("2 × 100 diamantes")
+    await page.getByRole("alertdialog").getByRole("button", { name: "Confirmar compra" }).click()
+
+    await expect(page).toHaveURL(/\/pedidos$/)
+    const [{ after }] = await query<{ after: number }>(`SELECT count(*)::int AS after FROM "order" WHERE "productTitle" = $1`, [RECARGA.title])
+    expect(after - before).toBe(2)
+  })
+
   test("o vendedor vê os mesmos dados no pedido", async ({ browser }) => {
     const context = await browser.newContext({ storageState: authFile("seller"), locale: "pt-BR" })
     const page = await context.newPage()

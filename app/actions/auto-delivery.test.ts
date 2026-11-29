@@ -264,6 +264,37 @@ describe("compra com entrega automática", () => {
     expect((await one<{ n: number }>(`SELECT count(*)::int AS n FROM "order_message" WHERE "orderId" = $1 AND "authorRole" = 'system'`, [r.orderId])).n).toBe(1)
   })
 
+  it("várias unidades: cada pedido recebe um item diferente, na ordem, e o estoque derivado baixa tudo", async () => {
+    const { variantId } = await listing()
+    await stock(variantId, ["GIFT-AAAA-1111-ZZ", "GIFT-BBBB-2222-YY", "GIFT-CCCC-3333-XX"])
+    holder.userId = "buyer"
+    const r = await purchase(variantId, 5000, undefined, 2)
+    expect(r.ok, r.error).toBe(true)
+    expect(r.orderIds).toHaveLength(2)
+    const payloads: string[] = []
+    for (const id of r.orderIds!) {
+      const order = await orderRow(id)
+      expect(order.status).toBe("entregue")
+      payloads.push(decryptField(order.deliveryPayload!, `order:${id}`))
+    }
+    expect(payloads).toEqual(["GIFT-AAAA-1111-ZZ", "GIFT-BBBB-2222-YY"])
+    expect(await stockOf(variantId)).toBe(1)
+    expect((await wallet("buyer")).heldCents).toBe(10_000)
+    expect(holder.notifications).toEqual(r.orderIds!.map((id) => ["order_created", id, { automatic: true }]))
+    expect((await runWalletReconciliation()).findings).toEqual([])
+  })
+
+  it("mais unidades do que itens cadastrados: nada é vendido, nada é cobrado", async () => {
+    const { variantId } = await listing()
+    await stock(variantId, ["GIFT-AAAA-1111-ZZ", "GIFT-BBBB-2222-YY"])
+    holder.userId = "buyer"
+    const r = await purchase(variantId, 5000, undefined, 3)
+    expect(r).toMatchObject({ ok: false, error: "Só há 2 unidades disponíveis deste item." })
+    expect(await stockOf(variantId)).toBe(2)
+    expect((await wallet("buyer"))?.heldCents ?? 0).toBe(0)
+    expect((await one<{ n: number }>(`SELECT count(*)::int AS n FROM "order"`)).n).toBe(0)
+  })
+
   it("dois compradores recebem itens diferentes", async () => {
     const { variantId } = await listing()
     await stock(variantId, ["GIFT-AAAA-1111-ZZ", "GIFT-BBBB-2222-YY"])

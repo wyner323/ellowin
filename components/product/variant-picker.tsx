@@ -4,7 +4,7 @@ import { useState, useTransition } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { Check, Clock, Loader2, Lock, ShieldCheck, Wallet, Zap } from "lucide-react"
+import { Check, Clock, Loader2, Lock, Minus, Plus, ShieldCheck, Wallet, Zap } from "lucide-react"
 import { purchase } from "@/app/actions/orders"
 import {
   AlertDialog,
@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input"
 import type { BuyerField } from "@/lib/category-rules"
 import { stockHint } from "@/lib/card-info"
 import { formatCents } from "@/lib/money"
+import { maxSelectableQuantity } from "@/lib/purchase-limits"
 import { cn } from "@/lib/utils"
 
 type Variant = {
@@ -69,18 +70,23 @@ export function VariantPicker({
   const [needs, setNeeds] = useState<"email" | "profile" | null>(null)
   const [pending, start] = useTransition()
   const [info, setInfo] = useState<Record<string, string>>({})
+  const [wantedQuantity, setWantedQuantity] = useState(1)
   const pathname = usePathname()
   const missingField = buyerFields.find((f) => f.required && !(info[f.key] ?? "").trim())
 
   const selected = variants.find((v) => v.id === selectedId) ?? null
-  const insufficient = selected ? availableCents < selected.priceCents : false
+  // Quantidade: nunca acima do estoque do item escolhido nem do teto por compra (trocar de item reajusta sozinho).
+  const maxQuantity = selected ? maxSelectableQuantity(selected.stock) : 0
+  const quantity = Math.min(Math.max(wantedQuantity, 1), Math.max(maxQuantity, 1))
+  const totalCents = selected ? selected.priceCents * quantity : 0
+  const insufficient = selected ? availableCents < totalCents : false
 
   function buy() {
     if (!selected) return
     setError(null)
 
     start(async () => {
-      const result = await purchase(selected.id, selected.priceCents, buyerFields.length > 0 ? info : undefined)
+      const result = await purchase(selected.id, selected.priceCents, buyerFields.length > 0 ? info : undefined, quantity)
       if (!result.ok) {
         setError(result.error ?? "Não foi possível concluir a compra.")
         setNeeds(result.field === "email" || result.field === "profile" ? result.field : null)
@@ -90,7 +96,8 @@ export function VariantPicker({
         return
       }
       toast.success(result.message ?? "Compra realizada.")
-      router.push(`/pedidos/${result.orderId}`)
+      // Várias unidades = vários pedidos: leva à lista; uma só, direto ao pedido.
+      router.push(result.orderIds && result.orderIds.length > 1 ? "/pedidos" : `/pedidos/${result.orderId}`)
     })
   }
 
@@ -211,12 +218,50 @@ export function VariantPicker({
       </fieldset>
 
       <div className="flex flex-col gap-3 rounded-xl border border-border bg-muted/40 p-4">
+        {isAuthenticated && !isOwnProduct && selected && maxQuantity > 1 ? (
+          <div className="flex items-center justify-between gap-3">
+            <span id="quantidade-rotulo" className="text-sm font-medium">
+              Quantidade
+            </span>
+            <div role="group" aria-labelledby="quantidade-rotulo" className="grid h-10 w-36 grid-cols-[2.5rem_1fr_2.5rem] overflow-hidden rounded-lg border border-input bg-background">
+              <button
+                type="button"
+                aria-label="Diminuir quantidade"
+                disabled={pending || quantity <= 1}
+                onClick={() => setWantedQuantity(quantity - 1)}
+                className="flex items-center justify-center bg-muted transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Minus className="size-4" aria-hidden="true" />
+              </button>
+              <output aria-live="polite" className="flex items-center justify-center text-sm font-semibold">
+                {quantity}
+              </output>
+              <button
+                type="button"
+                aria-label="Aumentar quantidade"
+                disabled={pending || quantity >= maxQuantity}
+                onClick={() => setWantedQuantity(quantity + 1)}
+                className="flex items-center justify-center bg-muted transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Plus className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         <div className="flex items-baseline justify-between">
-          <span className="text-sm text-muted-foreground">Total</span>
+          <span className="text-sm text-muted-foreground">
+            {quantity > 1 && selected ? `Total (${quantity} × ${formatCents(selected.priceCents)})` : "Total"}
+          </span>
           <span className="font-display text-2xl font-bold text-gold-text">
-            {selected ? formatCents(selected.priceCents) : "—"}
+            {selected ? formatCents(totalCents) : "—"}
           </span>
         </div>
+        {quantity > 1 ? (
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Cada unidade vira um pedido separado, com a sua própria custódia, entrega e confirmação.
+          </p>
+        ) : null}
 
         <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
           <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
@@ -266,7 +311,7 @@ export function VariantPicker({
           <div className="flex flex-col gap-2">
             <p className="text-xs text-destructive">
               Saldo disponível de {formatCents(availableCents)} — insuficiente para
-              este item.
+              {quantity > 1 ? "esta quantidade" : "este item"}.
             </p>
             <Button render={<Link href="/carteira" />} variant="outline" className="w-full">
               <Wallet className="size-4" />
@@ -288,7 +333,9 @@ export function VariantPicker({
                 <AlertDialogTitle>Confirmar compra?</AlertDialogTitle>
                 <AlertDialogDescription>
                   {selected
-                    ? `${selected.label} por ${formatCents(selected.priceCents)}. `
+                    ? quantity > 1
+                      ? `${quantity} × ${selected.label}, ${formatCents(totalCents)} no total (${quantity} pedidos separados). `
+                      : `${selected.label} por ${formatCents(selected.priceCents)}. `
                     : ""}
                   O valor sai do seu saldo agora e fica em custódia até você confirmar
                   o recebimento.

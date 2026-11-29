@@ -389,6 +389,105 @@ describe("purchase", () => {
  * postOrderMessage (chat do pedido)
  * ------------------------------------------------------------------------ */
 
+describe("compra de várias unidades", () => {
+  const buyMany = (variantId: number, quantity: unknown, price = 10_000) => {
+    holder.userId = "buyer"
+    return purchase(variantId, price, undefined, quantity as number)
+  }
+
+  it("N unidades viram N pedidos comuns na mesma compra: custódia, estoque e avisos contam todas, e a conferência fecha", async () => {
+    const { variantId } = await addListing({ priceCents: 10_000, stock: 5 })
+    const r = await buyMany(variantId, 3)
+    expect(r.ok, r.error).toBe(true)
+    expect(r.orderIds).toHaveLength(3)
+    expect(r.orderId).toBe(r.orderIds![0])
+    expect(r.message).toContain("3 pedidos criados")
+
+    for (const id of r.orderIds!) {
+      expect(await orderRow(id)).toMatchObject({ status: "aguardando_entrega", amountCents: 10_000, feeCents: 800, sellerNetCents: 9_200, buyerId: "buyer" })
+    }
+    expect(await orderCount()).toBe(3)
+    expect(await wallet("buyer")).toEqual({ availableCents: 70_000, heldCents: 30_000 })
+    expect(await stockOf(variantId)).toBe(2)
+    expect(holder.notifications.map((n) => n[0])).toEqual(["order_created", "order_created", "order_created"])
+    expect((await runWalletReconciliation()).findings).toEqual([])
+  })
+
+  it("sem informar quantidade continua sendo 1 unidade e um pedido só", async () => {
+    const { variantId } = await addListing({ stock: 3 })
+    holder.userId = "buyer"
+    const r = await purchase(variantId, 10_000)
+    expect(r.orderIds).toEqual([r.orderId])
+    expect(await orderCount()).toBe(1)
+  })
+
+  it("é tudo ou nada: saldo que não cobre as N unidades não cria pedido nenhum e não mexe no estoque", async () => {
+    const { variantId } = await addListing({ priceCents: 40_000, stock: 5 })
+    const r = await buyMany(variantId, 3, 40_000) // 3 × R$ 400 = R$ 1.200 > R$ 1.000 de saldo
+    expect(r).toMatchObject({ ok: false, error: "Saldo insuficiente" })
+    expect(await orderCount()).toBe(0)
+    expect(await wallet("buyer")).toEqual({ availableCents: 100_000, heldCents: 0 })
+    expect(await stockOf(variantId)).toBe(5)
+    expect(holder.notifications).toEqual([])
+    expect((await runWalletReconciliation()).findings).toEqual([])
+  })
+
+  it("estoque menor que a quantidade recusa a compra inteira, dizendo quantas há", async () => {
+    const { variantId } = await addListing({ stock: 2 })
+    expect(await buyMany(variantId, 3)).toMatchObject({ ok: false, error: "Só há 2 unidades disponíveis deste item." })
+    const last = await addListing({ stock: 1 })
+    expect(await buyMany(last.variantId, 2)).toMatchObject({ ok: false, error: "Só há 1 unidade disponível deste item." })
+    const none = await addListing({ stock: 0 })
+    expect(await buyMany(none.variantId, 1)).toMatchObject({ ok: false, error: "Item esgotado." })
+    expect(await orderCount()).toBe(0)
+    expect(await wallet("buyer")).toEqual({ availableCents: 100_000, heldCents: 0 })
+  })
+
+  it("quantidade inválida (0, negativa, quebrada, acima do teto, texto) é recusada antes de qualquer coisa", async () => {
+    const { variantId } = await addListing({ stock: 10 })
+    for (const bad of [0, -1, 1.5, 6, 100, "2", null, NaN]) {
+      expect(await buyMany(variantId, bad), String(bad)).toMatchObject({ ok: false, error: "Quantidade inválida." })
+    }
+    expect(await orderCount()).toBe(0)
+    expect(await stockOf(variantId)).toBe(10)
+  })
+
+  it("o teto de pedidos aguardando entrega conta as N unidades", async () => {
+    const { variantId } = await addListing({ priceCents: 1_000, stock: 30 })
+    expect((await buyMany(variantId, 5, 1_000)).ok).toBe(true)
+    expect((await buyMany(variantId, 3, 1_000)).ok).toBe(true) // 8 abertos
+    expect(await buyMany(variantId, 3, 1_000)).toMatchObject({ ok: false, error: expect.stringContaining("muitos pedidos aguardando entrega") }) // 11 > 10
+    expect((await buyMany(variantId, 2, 1_000)).ok).toBe(true) // 10
+    expect(await orderCount()).toBe(10)
+  })
+
+  it("o teto de compras por hora conta cada unidade", async () => {
+    const { variantId } = await addListing({ priceCents: 1_000, stock: 30 })
+    await t.query(`INSERT INTO "auth_attempt" ("key") SELECT 'purchase:buyer' FROM generate_series(1, 18)`)
+    expect(await buyMany(variantId, 5, 1_000)).toMatchObject({ ok: false, error: expect.stringContaining("Muitas compras") })
+    expect(await orderCount()).toBe(0)
+    expect(await wallet("buyer")).toEqual({ availableCents: 100_000, heldCents: 0 })
+  })
+
+  it("cada pedido é independente: entregar e confirmar um não mexe nos outros, e cancelar devolve só a parte dele", async () => {
+    const { variantId } = await addListing({ priceCents: 10_000, stock: 5 })
+    const r = await buyMany(variantId, 3)
+    const [a, b, c] = r.orderIds!
+    await deliverAs(a)
+    holder.userId = "buyer"
+    expect((await confirmReceipt(a)).ok).toBe(true)
+    expect(await wallet("buyer")).toEqual({ availableCents: 70_000, heldCents: 20_000 })
+    expect(await wallet("seller")).toMatchObject({ availableCents: 9_200 })
+
+    holder.userId = "buyer"
+    expect((await cancelOrder(b)).ok).toBe(true)
+    expect(await wallet("buyer")).toEqual({ availableCents: 80_000, heldCents: 10_000 })
+    expect((await orderRow(c)).status).toBe("aguardando_entrega")
+    expect(await stockOf(variantId)).toBe(3) // 5 − 3 + 1 devolvido pelo cancelamento
+    expect((await runWalletReconciliation()).findings).toEqual([])
+  })
+})
+
 describe("postOrderMessage", () => {
   it("só comprador e vendedor do pedido escrevem; texto vazio ou longo é recusado", async () => {
     const { variantId } = await addListing()
