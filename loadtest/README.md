@@ -93,6 +93,10 @@ Playwright com várias sessões ao mesmo tempo, usando os mesmos botões e rótu
 | `jornada` | Cada comprador, em paralelo: entra, navega, abre o anúncio, compra (dinheiro em custódia), o vendedor entrega, o comprador confirma e avalia, o vendedor responde e um visitante vê a avaliação. | qualquer passo que falhe, erro de JavaScript, resposta 5xx |
 | `ultima-unidade` | Todos clicam em "Confirmar compra" no mesmo instante no anúncio de **uma** unidade. | diferente de exatamente 1 vencedor, ou perdedor sem recusa na tela |
 | `conferencia` | O admin abre a "Conferência da carteira" (a mesma checagem que roda em produção) depois da movimentação. | qualquer inconsistência de dinheiro |
+| `disputa` | Cada comprador, em paralelo: compra, abre a disputa, comprador e vendedor trocam mensagens, um moderador assume e decide (compradores ímpares ganham, pares perdem) e as duas partes veem a decisão. O saldo do comprador tem que fechar: volta ao que era se ganhou, fica R$ 50,00 menor se perdeu, e a custódia volta ao que era. | passo que falhe, saldo ou custódia que não fecha |
+| `disputa-concorrente` | Dois moderadores decidem a **mesma** disputa no mesmo instante, um a favor de cada lado. | diferente de 1 decisão que vale e 1 recusada ("já foi encerrada"), ou saldo que não bate com a decisão que ficou |
+| `deposito` | 4 sessões da **mesma** carteira depositam R$ 3.000,00 ao mesmo tempo; o teto diário de R$ 10.000,00 vale para a soma. | número de depósitos que valeram diferente do esperado (3), ou saldo final errado |
+| `saque` | 4 sessões da **mesma** carteira (R$ 500,00) pedem saque de R$ 300,00 ao mesmo tempo. | mais de 1 saque valendo, ou saldo final errado |
 | `forca-bruta` | Senha errada na mesma conta e em várias contas inexistentes: o limite de tentativas tem que aparecer. **Bloqueia o login deste IP por ~10 min.** | não bloquear |
 
 ```powershell
@@ -103,7 +107,7 @@ corepack pnpm loadtest:browser --alvo https://SEU-PREVIEW.vercel.app --sessoes 5
 ```
 
 - **Navegador:** o padrão é o Chromium do Playwright (`pnpm exec playwright install chromium` baixa uma vez); `--canal chrome` usa o Chrome instalado.
-- **Limites:** até 25 sessões; **acima de 10 exige `--avisei-vercel`**. O login tem limite por IP (30 em 10 min) e cada sessão, o vendedor e o admin gastam uma entrada: repetir a rodada em seguida esbarra nesse limite, e o relatório diz isso ("login recusado pelo limite de tentativas deste IP"). Espere ~10 min.
+- **Limites:** até 20 sessões; **acima de 10 exige `--avisei-vercel`**. O login tem limite por IP (30 em 10 min) e cada sessão, o vendedor, o admin, os dois moderadores, o sacador e o depositante gastam uma entrada (cada conta entra uma vez por rodada): repetir a rodada em seguida esbarra nesse limite, e o relatório diz isso ("login recusado pelo limite de tentativas deste IP"). Espere ~10 min.
 - **Uma rodada por banco para a corrida:** a última unidade só existe uma vez. Para repetir a corrida, semeie um banco novo. A `jornada` pode repetir (cada rodada usa texto próprio; há 5 unidades por anúncio de jornada).
 - Mesmas travas do corredor HTTP (produção recusada, selo de teste, catálogo sintético) antes de abrir o navegador. Capturas de tela das falhas ficam em `loadtest/results/…-navegador-capturas/`.
 - A parte "Avisos (passaram, mas olhe)" do relatório lista o que só deu certo ao recarregar a página.
@@ -126,6 +130,7 @@ corepack pnpm loadtest:browser --alvo http://localhost:3200 --sessoes 8 --avisei
 
 ## O que isto ainda NÃO cobre
 
-- **Saque, disputa, cadastro e verificação de e-mail** no navegador: a jornada cobre compra, entrega, confirmação, avaliação e resposta; as outras ações têm testes de corrida em Postgres real (`app/actions/concurrency.pg.test.ts`) e de ponta a ponta (`e2e/`).
+- **Cadastro, verificação de e-mail, cancelamento de pedido e reembolso automático por prazo** no navegador: a jornada cobre compra até avaliação, a disputa cobre abertura até decisão, e as corridas cobrem última unidade, decisão simultânea, depósito e saque. O resto tem testes de corrida em Postgres real (`app/actions/concurrency.pg.test.ts`) e de ponta a ponta (`e2e/`).
+- **Uma rodada por banco** vale para as corridas (a última unidade, o saque de R$ 500,00 e o teto de depósito só existem uma vez; o saque também tem limite de 5 pedidos por hora por conta). Para repetir, semeie um banco novo.
 - **Rede real:** rodando na sua máquina contra `localhost`, a latência não inclui a ida e volta até os EUA nem o cache da CDN; os números de um preview da Vercel são os que valem.
 - Os agentes foram validados contra um **site de mentira** (uma versão correta e uma com falhas plantadas, com a trava de cada regra quebrada de propósito) e contra o **app real em Postgres local**. Ainda não rodaram contra um **preview da Vercel**: isso acontece na primeira vez que você apontar para o seu.

@@ -9,7 +9,25 @@
 
 import { pathToFileURL } from "node:url"
 import { parseArgs } from "node:util"
-import { ADMIN, BUYER_FUNDS_CENTS, FIRST_ORDER_ID, JOURNEY_PRICE_CENTS, LAST_UNIT_PRICE_CENTS, LAST_UNIT_SLUG, MAX_BROWSER_SESSIONS, SELLER, buyerEmail, buyerId, journeySlug } from "./accounts.mjs"
+import {
+  ADMIN,
+  BUYER_FUNDS_CENTS,
+  DEPOSITOR,
+  DISPUTE_PRICE_CENTS,
+  FIRST_ORDER_ID,
+  JOURNEY_PRICE_CENTS,
+  LAST_UNIT_PRICE_CENTS,
+  LAST_UNIT_SLUG,
+  MAX_BROWSER_SESSIONS,
+  MODERATORS,
+  RACE_DISPUTE_SLUG,
+  SELLER,
+  WITHDRAWER,
+  buyerEmail,
+  buyerId,
+  disputeSlug,
+  journeySlug,
+} from "./accounts.mjs"
 
 const GAMES = ["valorant", "counter-strike-2", "free-fire", "roblox", "fortnite", "league-of-legends", "minecraft", "steam"]
 // Só categorias que não exigem aprovação do vendedor.
@@ -120,6 +138,30 @@ export async function seedLoadtest(client, { sellers = 20, products = 300, buyer
       }
       for (let j = 1; j <= buyers; j++) await addListing(journeySlug(j), `Conta de jornada ${j}`, 5, JOURNEY_PRICE_CENTS)
       await addListing(LAST_UNIT_SLUG, "Conta da última unidade", 1, LAST_UNIT_PRICE_CENTS)
+
+      // Disputa e saque: um anúncio de disputa por comprador, um para a decisão simultânea, moderadores, sacador e depositante.
+      for (let j = 1; j <= buyers; j++) await addListing(disputeSlug(j), `Conta de disputa ${j}`, 3, DISPUTE_PRICE_CENTS)
+      await addListing(RACE_DISPUTE_SLUG, "Conta da disputa simultânea", 3, DISPUTE_PRICE_CENTS)
+
+      for (const [k, mod] of MODERATORS.entries()) {
+        await addPerson({ ...mod, name: `Moderador de carga ${k + 1}`, displayName: `ModCarga${k + 1}`, role: "moderator", cpf: String(92_100_000_000 + k), phone: String(11_920_000_000 + k) })
+      }
+
+      const funded = async ({ id, email, fundsCents }, name, displayName, n) => {
+        await addPerson({ id, email, name, displayName, cpf: String(92_200_000_000 + n), phone: String(11_930_000_000 + n) })
+        await client.query(`INSERT INTO "wallet" ("userId", "availableCents") VALUES ($1, $2)`, [id, fundsCents])
+        await client.query(
+          `INSERT INTO "wallet_transaction" ("userId", "kind", "amountCents", "balanceAfterCents", "description") VALUES ($1, 'deposito', $2, $2, 'Depósito sintético do teste de carga')`,
+          [id, fundsCents],
+        )
+      }
+      await funded(WITHDRAWER, "Sacador de carga", "SacadorCarga", 1)
+      await client.query(
+        `INSERT INTO "seller_application" ("userId", "storeName", "storeSlug", "category", "description", "documentType", "documentNumber", "pixKeyType", "pixKey", "acceptedTerms", "currentStep", "status")
+         VALUES ($1, 'Loja do sacador', 'loja-sacador', 'contas', 'Loja sintética do teste de saque.', 'cpf', '92200000001', 'cpf', '92200000001', true, 5, 'aprovado')`,
+        [WITHDRAWER.id],
+      )
+      await funded(DEPOSITOR, "Depositante de carga", "DepositanteCarga", 2)
 
       // Pedidos reais nunca recebem os números 1–5 (a conferência da carteira os trata como semente antiga de demonstração).
       await client.query(`SELECT setval(pg_get_serial_sequence('"order"', 'id'), $1)`, [FIRST_ORDER_ID])

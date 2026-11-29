@@ -5,7 +5,7 @@
 import { ADMIN, LAST_UNIT_SLUG, buyerEmail, journeySlug } from "../accounts.mjs"
 import { STEP_TIMEOUT_MS, login } from "./core.mjs"
 
-async function openContext(ctx, label, { storageState } = {}) {
+export async function openContext(ctx, label, { storageState } = {}) {
   const context = await ctx.browser.newContext({
     baseURL: ctx.origin,
     locale: "pt-BR",
@@ -28,6 +28,33 @@ export async function loginState(ctx, scenario, label, email) {
   } finally {
     await context.close()
   }
+}
+
+/**
+ * Sessão guardada por conta: cada conta entra UMA vez por rodada (o login tem limite por IP). Várias chamadas ao mesmo tempo
+ * esperam o mesmo login. `key` identifica a conta (o número do comprador, ou um nome).
+ */
+export function stateFor(ctx, scenario, label, email, key = email) {
+  if (!ctx.statePromises.has(key)) {
+    const promise = loginState(ctx, scenario, label, email).then((state) => {
+      ctx.states.set(key, state)
+      return state
+    })
+    promise.catch(() => ctx.statePromises.delete(key))
+    ctx.statePromises.set(key, promise)
+  }
+  return ctx.statePromises.get(key)
+}
+
+/** Espera o próximo aviso (toast) de sucesso ou de erro. Devolve { ok, text } ou null se nenhum veio a tempo. */
+export async function awaitToast(page, timeout = STEP_TIMEOUT_MS) {
+  const toast = (kind) => page.locator(`[data-sonner-toast][data-type='${kind}']`).first()
+  const wait = (kind, ok) =>
+    toast(kind)
+      .waitFor({ timeout })
+      .then(async () => ({ ok, text: ((await toast(kind).textContent()) ?? "").trim().slice(0, 140) }), () => null)
+  // Só um dos dois aparece; o outro estoura o prazo junto (ambos resolvem em null), então a primeira resposta vale.
+  return Promise.race([wait("success", true), wait("error", false)])
 }
 
 /** Repete `fn` (que lança se ainda não deu) até dar ou estourar o prazo. Para esperar um efeito que vem de OUTRA sessão. */
@@ -169,14 +196,12 @@ export async function ultimaUnidade(ctx, buyers) {
     buyers.map(async (i) => {
       const label = `comprador-${i}`
       const step = (name, page, fn) => ctx.rec.step("ultima-unidade", label, name, page, fn)
-      let state = ctx.states.get(i)
-      if (!state) {
-        try {
-          state = await loginState(ctx, "ultima-unidade", label, buyerEmail(i))
-        } catch {
-          markReady()
-          return
-        }
+      let state
+      try {
+        state = await stateFor(ctx, "ultima-unidade", label, buyerEmail(i), i)
+      } catch {
+        markReady()
+        return
       }
       const { context, page } = await openContext(ctx, label, { storageState: state })
       try {

@@ -94,21 +94,32 @@ describe("loadtest/seed: contas que entram (agente de navegador)", () => {
   it("cria compradores com saldo e depósito correspondente, vendedor e admin com senha, anúncios das jornadas e o da última unidade", async () => {
     const done = await seedLoadtest(t.client, { sellers: 3, products: 12, buyers: 4, password: PASSWORD })
     expect(done.buyers).toBe(4)
-    expect(done.accounts).toBe(1 + 1 + 4) // vendedor das jornadas + admin + compradores
+    expect(done.accounts).toBe(1 + 1 + 4 + 2 + 1 + 1) // vendedor das jornadas + admin + compradores + 2 moderadores + sacador + depositante
 
     const q = async (sql: string) => (await t.query(sql)).rows
     expect(await q(`SELECT "id" FROM "user" WHERE "role" = 'admin'`)).toEqual([{ id: "lt-admin" }])
+    expect((await q(`SELECT "id" FROM "user" WHERE "role" = 'moderator' ORDER BY "id"`)).map((u) => u.id)).toEqual(["lt-moderador-1", "lt-moderador-2"])
     const wallets = await q(`SELECT "userId", "availableCents", "heldCents" FROM "wallet" ORDER BY "userId"`)
-    expect(wallets).toHaveLength(4)
+    expect(wallets).toHaveLength(4 + 2) // compradores + sacador + depositante
     expect(wallets.every((w) => w.availableCents === 50_000 && w.heldCents === 0)).toBe(true)
     // o dinheiro fecha desde o começo: cada saldo tem o lançamento de depósito igual (é o que a conferência da carteira confere)
     const [ledger] = await q(`SELECT COALESCE(SUM("amountCents"), 0)::int AS total FROM "wallet_transaction" WHERE "kind" = 'deposito'`)
-    expect(ledger.total).toBe(4 * 50_000)
+    expect(ledger.total).toBe(6 * 50_000)
 
     const journeys = await q(`SELECT "slug" FROM "product" WHERE "slug" ~ '^carga-9[0-9]{3}$' ORDER BY "slug"`)
-    expect(journeys.map((j) => j.slug)).toEqual(["carga-9001", "carga-9002", "carga-9003", "carga-9004", "carga-9900"])
+    expect(journeys.map((j) => j.slug)).toEqual([
+      ...[1, 2, 3, 4].map((n) => `carga-900${n}`), // jornadas
+      ...[1, 2, 3, 4].map((n) => `carga-910${n}`), // disputas
+      "carga-9900", // última unidade
+      "carga-9950", // disputa decidida por dois moderadores
+    ])
     const [last] = await q(`SELECT v."stock", v."priceCents" FROM "product_variant" v JOIN "product" p ON p."id" = v."productId" WHERE p."slug" = 'carga-9900'`)
     expect(last).toEqual({ stock: 1, priceCents: 5000 })
+
+    // o sacador é vendedor aprovado com Pix (sem isso o saque nem aparece) e o depositante é uma conta comum com saldo
+    const [payout] = await q(`SELECT "status", "pixKey" IS NOT NULL AS "hasPix" FROM "seller_application" WHERE "userId" = 'lt-sacador'`)
+    expect(payout).toEqual({ status: "aprovado", hasPix: true })
+    expect(await q(`SELECT 1 FROM "seller_application" WHERE "userId" = 'lt-depositante'`)).toHaveLength(0)
 
     // a senha é guardada em hash e é a mesma para todas as contas que entram
     const hashes = await q(`SELECT DISTINCT "password" FROM "account"`)

@@ -11,7 +11,8 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import { parseArgs } from "node:util"
 import { BROWSER_NOTICE_SESSIONS, MAX_BROWSER_SESSIONS, SELLER } from "./accounts.mjs"
 import { createRecorder, summarizeSteps } from "./browser/core.mjs"
-import { conferencia, forcaBruta, jornada, loginState, ultimaUnidade } from "./browser/scenarios.mjs"
+import { conferencia, forcaBruta, jornada, stateFor, ultimaUnidade } from "./browser/scenarios.mjs"
+import { deposito, disputa, disputaConcorrente, saque } from "./browser/scenarios-money.mjs"
 import { makeClient } from "./client.mjs"
 import { assertTargetAllowed } from "./guard.mjs"
 import { verifyTargetReady } from "./target.mjs"
@@ -19,16 +20,16 @@ import { verifyTargetReady } from "./target.mjs"
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-export const SCENARIOS = ["jornada", "ultima-unidade", "conferencia", "forca-bruta"]
+export const SCENARIOS = ["jornada", "ultima-unidade", "disputa", "disputa-concorrente", "deposito", "saque", "conferencia", "forca-bruta"]
 /** Ordem fixa: a força bruta bloqueia o login deste IP por ~10 min, então vem por último. */
 export const DEFAULT_SCENARIOS = SCENARIOS.join(",")
 const MIN_PASSWORD = 12
 
 function usage(out) {
-  out("Uso: node loadtest/browser.mjs --alvo <URL do preview> [--sessoes 5] [--cenarios jornada,ultima-unidade,conferencia,forca-bruta] [--canal chromium|chrome] [--avisei-vercel]")
+  out("Uso: node loadtest/browser.mjs --alvo <URL do preview> [--sessoes 5] [--cenarios jornada,ultima-unidade,disputa,disputa-concorrente,deposito,saque,conferencia,forca-bruta] [--canal chromium|chrome] [--avisei-vercel]")
   out(`  --sessoes   compradores ao mesmo tempo (1 a ${MAX_BROWSER_SESSIONS}); acima de ${BROWSER_NOTICE_SESSIONS} exige --avisei-vercel`)
   out("  Senha das contas sintéticas: variável LOADTEST_PASSWORD (a mesma usada em `pnpm loadtest:seed --compradores N`).")
-  out("  Cenários: jornada, ultima-unidade (exige 2+ sessões), conferencia, forca-bruta (bloqueia o login deste IP por ~10 min).")
+  out("  Cenários: jornada, ultima-unidade (exige 2+ sessões), disputa, disputa-concorrente, deposito, saque, conferencia, forca-bruta (bloqueia o login deste IP por ~10 min).")
 }
 
 export function verdict(report) {
@@ -40,6 +41,15 @@ export function verdict(report) {
   const lu = report.ultimaUnidade
   if (lu && lu.disputed >= 2 && lu.winners !== 1) reasons.push(`corrida da última unidade: ${lu.winners} compradores ficaram com 1 unidade (esperado: exatamente 1)`)
   if (lu && lu.disputed >= 2 && lu.disputed - lu.winners !== lu.refusals.length) reasons.push("corrida da última unidade: houve perdedor sem recusa na tela")
+  const dc = report.disputaConcorrente
+  if (dc && (dc.decided !== 1 || dc.refused !== 1)) {
+    reasons.push(`disputa decidida por dois moderadores ao mesmo tempo: ${dc.decided} decisão(ões) valeram e ${dc.refused} foram recusadas (esperado: 1 e 1)`)
+  }
+  for (const [name, race] of [["saques", report.saques], ["depósitos", report.depositos]]) {
+    if (race && race.expectedWinners !== null && race.succeeded !== race.expectedWinners) {
+      reasons.push(`${name} simultâneos na mesma carteira: ${race.succeeded} valeram (esperado: ${race.expectedWinners})`)
+    }
+  }
   return { passed: reasons.length === 0, reasons }
 }
 
@@ -73,11 +83,34 @@ export function renderMarkdown(report) {
     lines.push(`- Mensagens de recusa: ${[...new Set(lu.refusals)].join(" | ") || "(nenhuma)"}`)
     lines.push("")
   }
+  if (report.disputas?.length) {
+    const done = report.disputas.filter((d) => d.ok)
+    lines.push("## Disputas")
+    lines.push("")
+    lines.push(`- Completas (compra, disputa, mensagens, decisão, saldo): ${done.length} de ${report.disputas.length}; a favor do comprador: ${done.filter((d) => d.outcome === "comprador").length}, do vendedor: ${done.filter((d) => d.outcome === "vendedor").length}`)
+    lines.push("")
+  }
+  if (report.disputaConcorrente) {
+    const dc = report.disputaConcorrente
+    lines.push("## Disputa decidida por dois moderadores ao mesmo tempo")
+    lines.push("")
+    lines.push(`- Decisões que valeram: ${dc.decided}; recusadas: ${dc.refused}; decisão que ficou: ${dc.winner ?? "(não lida)"}`)
+    lines.push(`- Mensagem da recusa: ${[...new Set(dc.refusals)].join(" | ") || "(nenhuma)"}`)
+    lines.push("")
+  }
+  for (const [title, race] of [["Saques simultâneos na mesma carteira", report.saques], ["Depósitos simultâneos na mesma carteira", report.depositos]]) {
+    if (!race) continue
+    lines.push(`## ${title}`)
+    lines.push("")
+    lines.push(`- Pedidos: ${race.attempted}; valeram: ${race.succeeded} (esperado: ${race.expectedWinners}); saldo antes ${race.before} e depois ${race.after} (centavos)`)
+    lines.push(`- Mensagens de recusa: ${[...new Set(race.refusals)].join(" | ") || "(nenhuma)"}`)
+    lines.push("")
+  }
   if (report.forcaBruta) {
     lines.push("## Limites de tentativa de login")
     lines.push("")
     lines.push(`- Mesma conta com senha errada: bloqueio na tentativa ${report.forcaBruta.sameAccountBlockedAt ?? "(não bloqueou)"}`)
-    lines.push(`- Várias contas inexistentes do mesmo IP: bloqueio na tentativa ${report.forcaBruta.sprayBlockedAt ?? "(não bloqueou)"}`)
+    lines.push(`- Várias contas inexistentes do mesmo IP: bloqueio na tentativa ${report.forcaBruta.sprayBlockedAt ?? "(não bloqueou)"}${report.forcaBruta.sprayBlockedAt === 1 ? " (o IP já tinha gasto o limite com os logins das rodadas anteriores)" : ""}`)
     lines.push("- O login deste IP fica bloqueado por cerca de 10 minutos depois deste cenário.")
     lines.push("")
   }
@@ -192,7 +225,7 @@ export async function main(argv, env = process.env, deps = {}) {
 
   const browser = await chromium.launch({ headless: deps.headless ?? true, ...(cli.canal !== "chromium" ? { channel: cli.canal } : {}) })
   // `runId` deixa o texto de cada rodada único: repetir a jornada no mesmo banco não confunde as buscas por texto.
-  const ctx = { browser, origin, password, rec, headers, states: new Map(), sellerState: null, runId: Date.now().toString(36) }
+  const ctx = { browser, origin, password, rec, headers, states: new Map(), statePromises: new Map(), sellerState: null, runId: Date.now().toString(36) }
   const buyers = Array.from({ length: sessions }, (_, k) => k + 1)
   const report = {
     target: origin,
@@ -206,6 +239,10 @@ export async function main(argv, env = process.env, deps = {}) {
     warnings: rec.warnings,
     summary: [],
     ultimaUnidade: null,
+    disputas: null,
+    disputaConcorrente: null,
+    saques: null,
+    depositos: null,
     forcaBruta: null,
     verdict: null,
   }
@@ -214,7 +251,7 @@ export async function main(argv, env = process.env, deps = {}) {
     if (scenarios.includes("jornada")) {
       out("> jornada: compra completa com todos os compradores ao mesmo tempo")
       try {
-        ctx.sellerState = await loginState(ctx, "jornada", "vendedor", SELLER.email)
+        ctx.sellerState = await stateFor(ctx, "jornada", "vendedor", SELLER.email, "vendedor")
       } catch {
         out("  o vendedor não conseguiu entrar: as jornadas foram puladas (veja a falha no relatório)")
       }
@@ -226,6 +263,22 @@ export async function main(argv, env = process.env, deps = {}) {
         out("> ultima-unidade: todos disputam a única unidade ao mesmo tempo")
         report.ultimaUnidade = await ultimaUnidade(ctx, buyers)
       }
+    }
+    if (scenarios.includes("disputa")) {
+      out("> disputa: do pedido à decisão da moderação, todos ao mesmo tempo")
+      report.disputas = await Promise.all(buyers.map((i) => disputa(ctx, i)))
+    }
+    if (scenarios.includes("disputa-concorrente")) {
+      out("> disputa-concorrente: dois moderadores decidem a mesma disputa no mesmo instante")
+      report.disputaConcorrente = await disputaConcorrente(ctx)
+    }
+    if (scenarios.includes("deposito")) {
+      out("> deposito: depósitos simultâneos na mesma carteira (teto diário)")
+      report.depositos = await deposito(ctx)
+    }
+    if (scenarios.includes("saque")) {
+      out("> saque: saques simultâneos na mesma carteira")
+      report.saques = await saque(ctx)
     }
     if (scenarios.includes("conferencia")) {
       out("> conferencia: a carteira fecha depois de tudo?")
