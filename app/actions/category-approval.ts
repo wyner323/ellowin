@@ -13,6 +13,14 @@ import type { ActionResult } from "@/app/actions/auth"
 
 const MAX_NOTE = 500
 
+const OWN_DECISION_ERROR = "Você não pode decidir sobre o seu próprio pedido. Peça a outra pessoa da moderação."
+
+/** O pedido existe e é do próprio moderador? (só para escolher a mensagem de recusa) */
+async function isOwnApproval(approvalId: number, staffId: string) {
+  const { rows } = await pool.query<{ userId: string }>(`SELECT "userId" FROM "seller_category_approval" WHERE "id" = $1`, [approvalId])
+  return rows[0]?.userId === staffId
+}
+
 /**
  * O vendedor pede aprovação para vender numa categoria restrita (gift cards, recargas, assinaturas, keys, redes sociais).
  * A declaração (de onde vem o estoque, como faz as recargas...) é dele e a Ellowin não a confere: ela só ajuda a
@@ -82,16 +90,18 @@ export async function decideCategoryApproval(input: {
 
   if (!(await categoryApprovalAvailable())) return { ok: false, error: "A aprovação de categorias ainda não está disponível." }
 
+  // Separação de funções: quem modera não decide o próprio pedido (um moderador que também vende se aprovaria sozinho).
+  // A checagem vai dentro do UPDATE (`"userId" <> $4`), então não há janela entre conferir e gravar.
   const { rows } = await pool.query<{ userId: string; categorySlug: string; status: string; decidedAt: Date }>(
     `UPDATE "seller_category_approval"
         SET "status" = $2, "decisionNote" = $3, "decidedBy" = $4, "decidedAt" = now(), "updatedAt" = now(),
             "stockReview" = COALESCE($5, "stockReview")
-      WHERE "id" = $1
+      WHERE "id" = $1 AND "userId" <> $4
       RETURNING "userId", "categorySlug", "status", "decidedAt"`,
     [input.approvalId, input.decision, note || null, staff.id, typeof input.stockReview === "boolean" ? input.stockReview : null],
   )
   const updated = rows[0]
-  if (!updated) return { ok: false, error: "Pedido não encontrado." }
+  if (!updated) return { ok: false, error: (await isOwnApproval(input.approvalId, staff.id)) ? OWN_DECISION_ERROR : "Pedido não encontrado." }
 
   if (input.decision === "recusado") {
     await pool.query(
@@ -118,14 +128,16 @@ export async function decideCategoryApproval(input: {
 
 /** Liga ou desliga a análise do estoque novo de um vendedor já aprovado (só a moderação). */
 export async function setStockReview(input: { approvalId: number; stockReview: boolean }): Promise<ActionResult> {
-  await requireStaff()
+  const staff = await requireStaff()
   if (!Number.isInteger(input.approvalId) || typeof input.stockReview !== "boolean") return { ok: false, error: "Pedido inválido." }
   if (!(await categoryApprovalAvailable())) return { ok: false, error: "A aprovação de categorias ainda não está disponível." }
+  // Quem modera não liga nem desliga a análise do próprio estoque (separação de funções, como em decideCategoryApproval).
   const result = await pool.query(
-    `UPDATE "seller_category_approval" SET "stockReview" = $2, "updatedAt" = now() WHERE "id" = $1 AND "status" = 'aprovado'`,
-    [input.approvalId, input.stockReview],
+    `UPDATE "seller_category_approval" SET "stockReview" = $2, "updatedAt" = now() WHERE "id" = $1 AND "status" = 'aprovado' AND "userId" <> $3`,
+    [input.approvalId, input.stockReview, staff.id],
   )
-  if (result.rowCount === 0) return { ok: false, error: "Só vendedores aprovados têm análise de estoque." }
+  if (result.rowCount === 0)
+    return { ok: false, error: (await isOwnApproval(input.approvalId, staff.id)) ? OWN_DECISION_ERROR : "Só vendedores aprovados têm análise de estoque." }
   revalidatePath("/admin/categorias")
   return { ok: true, message: input.stockReview ? "Estoque novo passa por análise." : "Estoque novo entra sem análise." }
 }

@@ -169,13 +169,15 @@ export async function purchase(
         await client.query(`INSERT INTO "order_message" ("orderId", "authorRole", "body") VALUES ($1, 'system', $2)`, [newOrderId, originNote])
       }
 
-      // O que o comprador informou fica no pedido (para o vendedor entregar) e no chat, como registro das duas partes.
+      // O que o comprador informou fica no pedido (para o vendedor entregar), no quadro "Dados informados pelo comprador".
+      // A mensagem de sistema do chat NUNCA leva o texto dele: o chat mostra "system" como aviso da própria Ellowin, e um
+      // comprador mal-intencionado escreveria ali "a Ellowin autorizou a entrega fora da plataforma". Só os NOMES dos campos entram.
       if (cleanInfo && Object.keys(cleanInfo.info).length > 0) {
         await client.query(`INSERT INTO "order_buyer_info" ("orderId", "info") VALUES ($1, $2::jsonb)`, [newOrderId, JSON.stringify(cleanInfo.info)])
-        const lines = describeBuyerInfo(variant.categorySlug, cleanInfo.info).map((l) => `${l.label}: ${l.value}`)
+        const labels = describeBuyerInfo(variant.categorySlug, cleanInfo.info).map((l) => l.label.toLowerCase())
         await client.query(`INSERT INTO "order_message" ("orderId", "authorRole", "body") VALUES ($1, 'system', $2)`, [
           newOrderId,
-          `Dados informados pelo comprador na compra. ${lines.join(". ")}.`,
+          `O comprador preencheu na compra: ${labels.join(", ")}. O conteúdo está no quadro do pedido.`,
         ])
       }
 

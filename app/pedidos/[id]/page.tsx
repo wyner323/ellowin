@@ -26,7 +26,7 @@ import { categoryRule } from "@/lib/category-rules"
 import { orderHint } from "@/lib/order-hints"
 import { getStaff } from "@/lib/roles"
 import { getSession } from "@/lib/session"
-import { sweepAutoRelease, sweepDeliveryDeadline } from "@/lib/sla-sweeps"
+import { sweepOrdersIfDue } from "@/lib/sweep-throttle"
 
 export const metadata: Metadata = {
   title: "Detalhe do pedido",
@@ -45,7 +45,7 @@ export default async function PedidoPage({
   if (!session?.user) redirect("/entrar")
 
   // Sem cron neste ambiente: os prazos são varridos ao abrir o pedido.
-  await Promise.all([sweepDeliveryDeadline(), sweepAutoRelease()])
+  await sweepOrdersIfDue()
 
   const staff = await getStaff()
   const detail = await getOrderDetail(orderId, session.user.id, Boolean(staff))

@@ -40,9 +40,11 @@ export async function reviewStockBatch(input: {
 
   try {
     const result = await withTransaction(async (client) => {
-      const found = await client.query<{ variantId: number }>(`SELECT "variantId" FROM "stock_batch" WHERE "id" = $1`, [input.batchId])
+      const found = await client.query<{ variantId: number; sellerId: string }>(`SELECT "variantId", "sellerId" FROM "stock_batch" WHERE "id" = $1`, [input.batchId])
       const variantId = found.rows[0]?.variantId
       if (variantId === undefined) return "Lote não encontrado."
+      // Separação de funções: quem modera não decide sobre o próprio estoque (o dono de um lote não muda ao longo da vida dele).
+      if (found.rows[0].sellerId === staff.id) return "Você não pode decidir sobre o seu próprio estoque. Peça a outra pessoa da moderação."
 
       await client.query(`SELECT 1 FROM "product_variant" WHERE "id" = $1 FOR UPDATE`, [variantId])
       const batch = await client.query<{ status: string }>(`SELECT "status" FROM "stock_batch" WHERE "id" = $1 FOR UPDATE`, [input.batchId])

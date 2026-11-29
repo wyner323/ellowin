@@ -12,6 +12,11 @@ if (typeof WebSocket === "undefined") {
 // Só os testes de ponta a ponta (e2e/): apontam o driver para um proxy WebSocket local na frente de um Postgres comum.
 // Em produção a variável não existe e nada muda.
 if (process.env.ELLOWIN_DB_WSPROXY) {
+  // Trava: com esta variável o tráfego do banco (senhas, saldos, credenciais vendidas) iria para outro endereço. Ela só existe no
+  // E2E (e2e/server.mjs, que define VERCEL_ENV=development); no ambiente de produção ou de preview da Vercel o app nem sobe.
+  if (process.env.VERCEL_ENV === "production" || process.env.VERCEL_ENV === "preview") {
+    throw new Error("ELLOWIN_DB_WSPROXY é só para os testes de ponta a ponta e não pode existir na Vercel (produção ou preview).")
+  }
   const proxy = process.env.ELLOWIN_DB_WSPROXY
   neonConfig.wsProxy = () => proxy
   neonConfig.useSecureWebSocket = false

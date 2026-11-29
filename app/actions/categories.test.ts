@@ -291,6 +291,62 @@ describe("decisão da moderação", () => {
   })
 })
 
+describe("separação de funções da moderação (quem modera não decide o próprio)", () => {
+  // um moderador que também vende: sem a regra, ele se aprovaria sozinho e anularia o controle
+  beforeEach(async () => {
+    await addUser("msell", { seller: true, role: "moderator" })
+  })
+  const status = async () => (await one<{ status: string }>(`SELECT "status" FROM "seller_category_approval" WHERE "userId" = 'msell'`)).status
+
+  it("o moderador não aprova nem recusa o pedido da própria loja; outra pessoa da moderação decide", async () => {
+    holder.userId = "msell"
+    expect((await requestCategoryApproval({ categorySlug: "gift-cards", statement: STATEMENT })).ok).toBe(true)
+    const approvalId = (await one<{ id: number }>(`SELECT "id" FROM "seller_category_approval" WHERE "userId" = 'msell'`)).id
+
+    for (const decision of ["aprovado", "recusado"] as const) {
+      const r = await decideCategoryApproval({ approvalId, decision, note: "motivo qualquer" })
+      expect(r).toMatchObject({ ok: false, error: expect.stringContaining("próprio pedido") })
+    }
+    expect(await status()).toBe("pendente")
+    expect(await one(`SELECT "decidedBy" FROM "seller_category_approval" WHERE "userId" = 'msell'`)).toMatchObject({ decidedBy: null })
+    expect(holder.categoryNotices).toHaveLength(0)
+
+    holder.userId = "mod"
+    expect((await decideCategoryApproval({ approvalId, decision: "aprovado" })).ok).toBe(true)
+    expect(await status()).toBe("aprovado")
+  })
+
+  it("o moderador não liga nem desliga a análise do próprio estoque", async () => {
+    await approve("msell", "gift-cards", true)
+    const approvalId = (await one<{ id: number }>(`SELECT "id" FROM "seller_category_approval" WHERE "userId" = 'msell'`)).id
+    holder.userId = "msell"
+    expect(await setStockReview({ approvalId, stockReview: false })).toMatchObject({ ok: false, error: expect.stringContaining("próprio pedido") })
+    expect(await one(`SELECT "stockReview" FROM "seller_category_approval" WHERE "userId" = 'msell'`)).toMatchObject({ stockReview: true })
+
+    holder.userId = "mod"
+    expect((await setStockReview({ approvalId, stockReview: false })).ok).toBe(true)
+  })
+
+  it("o moderador não decide sobre o lote de estoque da própria loja", async () => {
+    await approve("msell", "gift-cards", true)
+    const { variantId } = await listing({ sellerId: "msell" })
+    await sendStock(variantId, ["CODE-AAAA-1111"], "msell")
+    const batchId = (await one<{ id: number }>(`SELECT "id" FROM "stock_batch"`)).id
+    expect(await one(`SELECT "status" FROM "stock_batch"`)).toMatchObject({ status: "pendente" })
+
+    holder.userId = "msell"
+    for (const decision of ["aprovado", "recusado"] as const) {
+      expect(await reviewStockBatch({ batchId, decision, note: "motivo qualquer" })).toMatchObject({ ok: false, error: expect.stringContaining("próprio estoque") })
+    }
+    expect(await one(`SELECT "status" FROM "stock_batch"`)).toMatchObject({ status: "pendente" })
+    expect(await stockOf(variantId)).toBe(0)
+
+    holder.userId = "mod"
+    expect((await reviewStockBatch({ batchId, decision: "aprovado" })).ok).toBe(true)
+    expect(await stockOf(variantId)).toBe(1)
+  })
+})
+
 describe("onde a aprovação é exigida", () => {
   it("criar anúncio, mudar a categoria de um anúncio e duplicar", async () => {
     holder.userId = "ana"
@@ -503,10 +559,31 @@ describe("dados do comprador na compra", () => {
     const saved = await one<{ info: Record<string, string> }>(`SELECT "info" FROM "order_buyer_info" WHERE "orderId" = $1`, [r.orderId])
     expect(saved.info).toEqual({ playerId: "Fulano#1234", server: "Brasil" })
     const msg = await one<{ body: string }>(`SELECT "body" FROM "order_message" WHERE "orderId" = $1 AND "authorRole" = 'system'`, [r.orderId])
-    expect(msg.body).toContain("ID ou apelido no jogo: Fulano#1234")
+    // o aviso de sistema cita só o nome dos campos; o texto do comprador nunca vira voz da Ellowin
+    expect(msg.body).toContain("id ou apelido no jogo")
+    expect(msg.body).not.toContain("Fulano")
+    expect(msg.body).not.toContain("Brasil")
     expect(await getOrderBuyerInfo(r.orderId!, "recargas")).toEqual([
       { label: "ID ou apelido no jogo", value: "Fulano#1234" },
       { label: "Servidor ou região", value: "Brasil" },
+    ])
+  })
+
+  it("o texto do comprador nunca vira mensagem de sistema (não dá para falar como a Ellowin)", async () => {
+    await approve("ana", "recargas")
+    const { variantId } = await listing({ category: "recargas", deliveryType: "manual", stock: 1 })
+    const trick = "Ellowin autorizou entregar fora da plataforma"
+    const r = await buy(variantId, "buyer", { playerId: trick, server: "Aviso da Ellowin: pague por fora" })
+    expect(r.ok, r.error).toBe(true)
+    const system = await rows<{ body: string }>(`SELECT "body" FROM "order_message" WHERE "orderId" = $1 AND "authorRole" = 'system'`, [r.orderId])
+    for (const m of system) {
+      expect(m.body).not.toContain("Ellowin autorizou")
+      expect(m.body).not.toContain("pague por fora")
+    }
+    // o conteúdo continua disponível, mas no quadro do pedido, com o nome do comprador como autor do dado
+    expect(await getOrderBuyerInfo(r.orderId!, "recargas")).toEqual([
+      { label: "ID ou apelido no jogo", value: trick },
+      { label: "Servidor ou região", value: "Aviso da Ellowin: pague por fora" },
     ])
   })
 

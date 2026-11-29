@@ -16,7 +16,7 @@ import {
   getOrderDetail,
 } from "@/lib/orders"
 import { requireStaff } from "@/lib/roles"
-import { sweepDisputeSla } from "@/lib/sla-sweeps"
+import { sweepDisputesIfDue } from "@/lib/sweep-throttle"
 
 export default async function CasoDisputaPage({
   params,
@@ -28,7 +28,7 @@ export default async function CasoDisputaPage({
   if (!Number.isInteger(disputeId)) notFound()
 
   const staff = await requireStaff()
-  await sweepDisputeSla()
+  await sweepDisputesIfDue()
 
   const dispute = await getDisputeDetail(disputeId)
   if (!dispute) notFound()

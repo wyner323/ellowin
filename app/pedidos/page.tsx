@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button"
 import { formatCents } from "@/lib/money"
 import { ORDER_STATUS_LABEL, getBuyerOrderSummary, getBuyerOrdersPage } from "@/lib/orders"
 import { parsePage } from "@/lib/pagination"
-import { sweepAutoRelease, sweepDeliveryDeadline } from "@/lib/sla-sweeps"
+import { sweepOrdersIfDue } from "@/lib/sweep-throttle"
 import { getSession } from "@/lib/session"
 
 export const metadata: Metadata = {
@@ -44,7 +44,7 @@ export default async function PedidosPage({
   if (!session?.user) redirect("/entrar")
 
   // Sem cron neste ambiente: os prazos são varridos ao abrir a lista.
-  await Promise.all([sweepDeliveryDeadline(), sweepAutoRelease()])
+  await sweepOrdersIfDue()
 
   // Status desconhecido na URL é ignorado (mostra todos), nunca vira filtro.
   const status = sp.status && Object.hasOwn(ORDER_STATUS_LABEL, sp.status) ? sp.status : undefined

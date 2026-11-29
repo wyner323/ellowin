@@ -39,7 +39,7 @@ import { getSellerAnalytics } from "@/lib/seller-analytics"
 import { getMonthProgressInputs } from "@/lib/seller-goals"
 import { sealState } from "@/lib/seller-seal"
 import { getSession } from "@/lib/session"
-import { sweepAutoRelease, sweepDeliveryDeadline } from "@/lib/sla-sweeps"
+import { sweepOrdersIfDue } from "@/lib/sweep-throttle"
 import { formatDurationHours } from "@/lib/time"
 import { getDailyBalanceHistory, getWalletSummary } from "@/lib/wallet"
 import { eq } from "drizzle-orm"
@@ -66,7 +66,7 @@ export default async function PainelVendedorPage() {
 
   // Varre antes do Promise.all abaixo: as agregações de pedidos dependem do
   // status já atualizado.
-  await Promise.all([sweepDeliveryDeadline(), sweepAutoRelease()])
+  await sweepOrdersIfDue()
 
   const [
     stats,

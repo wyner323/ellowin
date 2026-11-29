@@ -9,7 +9,7 @@ import { Pagination } from "@/components/pagination"
 import { DISPUTE_STATUS_LABEL, countDisputesExcluding, getDisputeQueue } from "@/lib/orders"
 import { PAGE_SIZE, parsePage, resolvePage } from "@/lib/pagination"
 import { getStaff } from "@/lib/roles"
-import { sweepDisputeSla } from "@/lib/sla-sweeps"
+import { sweepDisputesIfDue } from "@/lib/sweep-throttle"
 
 const OPEN_STATUSES = ["aberta", "em_analise"]
 
@@ -28,7 +28,7 @@ export default async function FilaDisputasPage({
 
   const sp = await searchParams
   // A trava de SLA roda ao abrir a fila: sem cron, este é o gatilho natural.
-  await sweepDisputeSla()
+  await sweepDisputesIfDue()
 
   // A fila de trabalho (em aberto) aparece inteira; o histórico de encerradas é paginado.
   const closedTotal = await countDisputesExcluding(OPEN_STATUSES)

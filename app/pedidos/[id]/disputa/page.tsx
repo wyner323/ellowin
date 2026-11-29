@@ -14,7 +14,7 @@ import { formatCents } from "@/lib/money"
 import { DISPUTE_STATUS_LABEL, getDisputeMessages, getOrderDetail } from "@/lib/orders"
 import { getStaff } from "@/lib/roles"
 import { getSession } from "@/lib/session"
-import { sweepDisputeSla } from "@/lib/sla-sweeps"
+import { sweepDisputesIfDue } from "@/lib/sweep-throttle"
 
 export const metadata: Metadata = {
   title: "Disputa do pedido",
@@ -33,7 +33,7 @@ export default async function DisputaPage({
   if (!session?.user) redirect("/entrar")
 
   // Não há cron neste ambiente: a trava de SLA roda ao abrir a tela.
-  await sweepDisputeSla()
+  await sweepDisputesIfDue()
 
   const staff = await getStaff()
   const detail = await getOrderDetail(orderId, session.user.id, Boolean(staff))
