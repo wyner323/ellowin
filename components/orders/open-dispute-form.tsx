@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { formatCents } from "@/lib/money"
+import { MAX_DISPUTE_DESCRIPTION } from "@/lib/text-limits"
 
 /**
  * Abertura de disputa pelo comprador.
@@ -94,6 +95,7 @@ export function OpenDisputeForm({
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Descreva o problema com detalhes: o que foi combinado, o que você recebeu e o que já tentou resolver."
           rows={4}
+          maxLength={MAX_DISPUTE_DESCRIPTION}
           disabled={pending}
         />
         <p className="text-xs text-muted-foreground">

@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { formatCents } from "@/lib/money"
+import { MAX_DISPUTE_NOTE } from "@/lib/text-limits"
 
 /**
  * Decisão final da moderação.
@@ -77,6 +78,7 @@ export function ResolveDispute({
           onChange={(e) => setNote(e.target.value)}
           placeholder="Registre o que foi apurado e a base da decisão. Fica visível no histórico para as partes e para os demais moderadores."
           rows={3}
+          maxLength={MAX_DISPUTE_NOTE}
           disabled={pending}
         />
       </div>

@@ -19,6 +19,7 @@ import {
   isValidPhone,
   onlyDigits,
 } from "@/lib/validation"
+import { MAX_FULL_NAME } from "@/lib/text-limits"
 
 /**
  * Passo obrigatório depois do primeiro login com Google: a Ellowin exige nome
@@ -81,6 +82,7 @@ export function CompleteProfileForm({
         <Input
           id="fullName"
           value={fullName}
+          maxLength={MAX_FULL_NAME}
           onChange={(e) => setFullName(e.target.value)}
           autoComplete="name"
           placeholder="Maria Souza Almeida"

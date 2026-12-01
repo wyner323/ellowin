@@ -19,6 +19,7 @@ import { sellerMayList } from "@/lib/category-approval"
 import { categoryRule, describeBuyerInfo, sanitizeBuyerInfo } from "@/lib/category-rules"
 import { hoursForDeliveryTime } from "@/lib/delivery"
 import { withIdempotency } from "@/lib/idempotency"
+import { MAX_CHAT_MESSAGE, MAX_DELIVERY_PAYLOAD } from "@/lib/text-limits"
 import { AUTO_RELEASE_DAYS, formatCents, splitOrderAmount } from "@/lib/money"
 import { notifyLowStock, notifyOrder } from "@/lib/notify"
 import { parsePurchaseQuantity } from "@/lib/purchase-limits"
@@ -312,7 +313,7 @@ export async function markDelivered(input: {
     return { ok: false, error: "Este pedido não está aguardando entrega." }
   if (input.payload.trim().length < 4)
     return { ok: false, field: "payload", error: "Informe os dados da entrega." }
-  if (input.payload.trim().length > 5000)
+  if (input.payload.trim().length > MAX_DELIVERY_PAYLOAD)
     return { ok: false, field: "payload", error: "Os dados da entrega podem ter até 5000 caracteres." }
   // "enc:v1:" é o marcador do dado cifrado (lib/secret-box.ts): texto digitado com esse início seria
   // lido como cifra e a página do pedido deixaria de abrir.
@@ -486,7 +487,7 @@ export async function postOrderMessage(input: {
 
   const body = input.body.trim()
   if (body.length < 2) return { ok: false, field: "body", error: "Escreva uma mensagem." }
-  if (body.length > 2000)
+  if (body.length > MAX_CHAT_MESSAGE)
     return { ok: false, field: "body", error: "Mensagem muito longa (máximo 2000 caracteres)." }
 
   if (!(await hitRateLimit(`order-msg:${userId}:${input.orderId}`, MAX_CHAT_MESSAGES_PER_HOUR, 60 * 60)))

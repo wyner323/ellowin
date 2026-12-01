@@ -304,6 +304,8 @@ describe("registerUser: validação", () => {
     ["data inexistente", { birthDate: "31/02/1990" }, "birthDate"],
     ["senha sem número", { password: "somenteletras" }, "password"],
     ["senha curta", { password: "ab1" }, "password"],
+    ["senha enorme (acima do teto)", { password: "a1" + "x".repeat(200) }, "password"],
+    ["nome completo enorme (acima do teto)", { fullName: "Maria " + "a".repeat(150) }, "fullName"],
     ["sem aceitar os termos", { acceptedTerms: false }, "acceptedTerms"],
   ]
 
@@ -745,6 +747,23 @@ describe("loginUser", () => {
 
     expect(wrongPassword).toEqual({ ok: false, error: "Email ou senha incorretos." })
     expect(unknownEmail).toEqual(wrongPassword)
+  })
+
+  it("senha acima do teto (128) não chega ao hash: responde igual a 'senha errada' e conta como tentativa", async () => {
+    const huge = "a1" + "x".repeat(5000)
+    const result = await loginUser({ email: "ana@teste.dev", password: huge })
+    expect(result).toEqual({ ok: false, error: "Email ou senha incorretos." })
+    expect(holder.signInCalls).toHaveLength(0) // o Better Auth (e o hash) nem foi chamado
+    // conta no limite por e-mail: 8 tentativas bloqueiam, mesmo que sejam senhas gigantes
+    for (let i = 0; i < 8; i++) await loginUser({ email: "ana@teste.dev", password: huge })
+    const blocked = await loginUser({ email: "ana@teste.dev", password: "senha1234" })
+    expect(blocked.error).toContain("Muitas tentativas de login")
+  })
+
+  it("senha no teto exato (128) ainda é enviada ao login normalmente", async () => {
+    const edge = "a1" + "x".repeat(126)
+    holder.passwords["ana@teste.dev"] = edge
+    expect(await loginUser({ email: "ana@teste.dev", password: edge })).toEqual({ ok: true })
   })
 
   it("depois de 8 tentativas no mesmo e-mail, bloqueia — mesmo com a senha certa", async () => {

@@ -4,6 +4,8 @@
  * imediato — a fonte da verdade é sempre a checagem do servidor.
  */
 
+import { MAX_FULL_NAME, MAX_PASSWORD } from "@/lib/text-limits"
+
 /* -------------------------------------------------------------------------- */
 /*                                    CPF                                     */
 /* -------------------------------------------------------------------------- */
@@ -105,6 +107,7 @@ export function isValidEmail(value: string) {
 }
 
 export function isValidFullName(value: string) {
+  if ((value ?? "").trim().length > MAX_FULL_NAME) return false
   const parts = (value ?? "").trim().split(/\s+/).filter(Boolean)
   if (parts.length < 2) return false
   return parts.every((p) => p.length >= 2) && /^[\p{L}\s'.-]+$/u.test(value)
@@ -200,5 +203,5 @@ export function passwordScore(value: string) {
 
 export function isValidPassword(value: string) {
   const password = value ?? ""
-  return password.length >= 8 && /[A-Za-z]/.test(password) && /\d/.test(password)
+  return password.length >= 8 && password.length <= MAX_PASSWORD && /[A-Za-z]/.test(password) && /\d/.test(password)
 }

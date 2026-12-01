@@ -7,6 +7,7 @@ import { resetPassword } from "@/app/actions/auth"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { MAX_PASSWORD } from "@/lib/text-limits"
 
 export function ResetPasswordForm({ token }: { token: string }) {
   const [pending, startTransition] = useTransition()
@@ -68,6 +69,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
           autoComplete="new-password"
           required
           minLength={8}
+          maxLength={MAX_PASSWORD}
           value={password}
           onChange={(event) => setPassword(event.target.value)}
         />
@@ -81,6 +83,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
           autoComplete="new-password"
           required
           minLength={8}
+          maxLength={MAX_PASSWORD}
           value={confirm}
           onChange={(event) => setConfirm(event.target.value)}
         />

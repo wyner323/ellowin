@@ -20,6 +20,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
+import { MAX_DELIVERY_PAYLOAD } from "@/lib/text-limits"
 
 /**
  * Ações de um pedido, filtradas por papel:
@@ -74,6 +75,7 @@ export function OrderActions({
             onChange={(e) => setPayload(e.target.value)}
             placeholder="Login, senha, código de resgate ou instruções combinadas com o comprador."
             rows={4}
+            maxLength={MAX_DELIVERY_PAYLOAD}
             disabled={pending}
           />
           <Button

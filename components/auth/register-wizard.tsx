@@ -33,6 +33,7 @@ import {
   onlyDigits,
   passwordScore,
 } from "@/lib/validation"
+import { MAX_FULL_NAME, MAX_PASSWORD } from "@/lib/text-limits"
 
 type Form = {
   fullName: string
@@ -163,7 +164,7 @@ export function RegisterWizard({ googleEnabled = false }: { googleEnabled?: bool
               id="fullName"
               label="Nome completo"
               value={form.fullName}
-              onChange={(v) => set("fullName", v)}
+              onChange={(v) => set("fullName", v.slice(0, MAX_FULL_NAME))}
               placeholder="Maria Souza Almeida"
               autoComplete="name"
               valid={isValidFullName(form.fullName)}
@@ -251,7 +252,7 @@ export function RegisterWizard({ googleEnabled = false }: { googleEnabled?: bool
               label="Senha"
               type="password"
               value={form.password}
-              onChange={(v) => set("password", v)}
+              onChange={(v) => set("password", v.slice(0, MAX_PASSWORD))}
               placeholder="Mínimo de 8 caracteres"
               autoComplete="new-password"
               valid={isValidPassword(form.password)}

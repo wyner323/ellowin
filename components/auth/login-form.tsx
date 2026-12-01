@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { GoogleButton, OrDivider } from "@/components/auth/google-button"
+import { MAX_PASSWORD } from "@/lib/text-limits"
 
 export function LoginForm({
   googleEnabled = false,
@@ -90,6 +91,7 @@ export function LoginForm({
           type="password"
           autoComplete="current-password"
           required
+          maxLength={MAX_PASSWORD}
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           placeholder="Sua senha"

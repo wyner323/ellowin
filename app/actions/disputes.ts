@@ -26,6 +26,7 @@ import {
   transitionOrder,
   withTransaction,
 } from "@/lib/wallet"
+import { MAX_CHAT_MESSAGE, MAX_DISPUTE_DESCRIPTION, MAX_DISPUTE_NOTE } from "@/lib/text-limits"
 import type { ActionResult } from "@/app/actions/auth"
 
 /**
@@ -59,7 +60,7 @@ export async function openDispute(input: {
     return { ok: false, field: "reason", error: "Escolha o motivo da disputa." }
 
   const description = input.description.trim()
-  if (description.length > 2000)
+  if (description.length > MAX_DISPUTE_DESCRIPTION)
     return { ok: false, field: "description", error: "A descrição pode ter até 2000 caracteres." }
   if (description.length < 20)
     return {
@@ -137,7 +138,7 @@ export async function openDispute(input: {
   return { ok: true, message: "Disputa aberta. O chat com o vendedor está disponível.", disputeId }
 }
 
-const MAX_MESSAGE_LENGTH = 2000
+const MAX_MESSAGE_LENGTH = MAX_CHAT_MESSAGE
 
 type Participation = {
   role: "buyer" | "seller" | "moderator"
@@ -320,7 +321,7 @@ export async function resolveDispute(input: {
     return { ok: false, error: "Decisão inválida." }
 
   const note = input.note.trim()
-  if (note.length > 2000)
+  if (note.length > MAX_DISPUTE_NOTE)
     return { ok: false, field: "note", error: "A justificativa pode ter até 2000 caracteres." }
   if (note.length < 10)
     return {

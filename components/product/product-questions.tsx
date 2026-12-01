@@ -7,6 +7,7 @@ import { answerProductQuestion, askProductQuestion } from "@/app/actions/product
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import type { ProductQuestion } from "@/lib/marketplace"
+import { MAX_QUESTION, MAX_QUESTION_ANSWER } from "@/lib/text-limits"
 
 /**
  * Perguntas públicas do anúncio — qualquer visitante logado pergunta, só o
@@ -68,6 +69,7 @@ export function ProductQuestions({
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Pergunte algo pro vendedor antes de comprar…"
             rows={2}
+            maxLength={MAX_QUESTION}
             disabled={pending}
           />
           {error ? (
@@ -131,6 +133,7 @@ function QuestionItem({
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Responda essa pergunta…"
             rows={2}
+            maxLength={MAX_QUESTION_ANSWER}
             disabled={pending}
           />
           {error ? (

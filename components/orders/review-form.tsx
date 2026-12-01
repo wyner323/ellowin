@@ -7,6 +7,7 @@ import { submitReview } from "@/app/actions/reviews"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
+import { MAX_REVIEW_COMMENT } from "@/lib/text-limits"
 
 const HINTS: Record<number, string> = {
   1: "Péssimo — não recebi o que esperava",
@@ -82,6 +83,7 @@ export function ReviewForm({ orderId }: { orderId: number }) {
         onChange={(e) => setComment(e.target.value)}
         placeholder="Conte como foi a entrega e o atendimento (opcional)."
         rows={3}
+        maxLength={MAX_REVIEW_COMMENT}
         disabled={pending}
         aria-label="Comentário da avaliação"
       />

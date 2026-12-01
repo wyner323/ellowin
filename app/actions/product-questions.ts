@@ -7,6 +7,7 @@ import { product, productQuestion } from "@/lib/db/schema"
 import { notifyQuestion } from "@/lib/notify"
 import { hitRateLimit } from "@/lib/rate-limit"
 import { getUserId } from "@/lib/session"
+import { MAX_QUESTION, MAX_QUESTION_ANSWER } from "@/lib/text-limits"
 import type { ActionResult } from "@/app/actions/auth"
 
 const MAX_QUESTIONS_PER_HOUR = 20
@@ -23,7 +24,7 @@ export async function askProductQuestion(
   if (trimmed.length < 5) {
     return { ok: false, error: "Escreva a pergunta com pelo menos 5 caracteres." }
   }
-  if (trimmed.length > 500) {
+  if (trimmed.length > MAX_QUESTION) {
     return { ok: false, error: "A pergunta pode ter no máximo 500 caracteres." }
   }
 
@@ -73,7 +74,7 @@ export async function answerProductQuestion(
   if (trimmed.length < 2) {
     return { ok: false, error: "Escreva uma resposta." }
   }
-  if (trimmed.length > 1000) {
+  if (trimmed.length > MAX_QUESTION_ANSWER) {
     return { ok: false, error: "A resposta pode ter no máximo 1000 caracteres." }
   }
 

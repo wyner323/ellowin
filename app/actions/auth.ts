@@ -8,6 +8,7 @@ import { auth } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { isUniqueViolation } from "@/lib/db-errors"
 import { otpCode, profile, user } from "@/lib/db/schema"
+import { MAX_PASSWORD } from "@/lib/text-limits"
 import { sendEmailOtp, sendPhoneOtpByEmail } from "@/lib/email"
 import { clearRateLimit, clientIp, hitRateLimit, isRateLimited, recordFailure } from "@/lib/rate-limit"
 import { getSession, getUserId, isProfileComplete } from "@/lib/session"
@@ -697,6 +698,12 @@ export async function loginUser(input: {
       ok: false,
       error: "Muitas tentativas de login. Aguarde alguns minutos e tente novamente.",
     }
+
+  // Senha acima do teto nunca é válida (o cadastro a recusa): responde igual a "senha errada" SEM gastar o hash, mas conta como falha.
+  if (typeof input.password !== "string" || input.password.length > MAX_PASSWORD) {
+    await recordFailure(emailKey)
+    return { ok: false, error: "Email ou senha incorretos." }
+  }
 
   try {
     await auth.api.signInEmail({

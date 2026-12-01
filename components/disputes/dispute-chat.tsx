@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
+import { MAX_CHAT_MESSAGE } from "@/lib/text-limits"
 
 export type ChatMessage = {
   id: number
@@ -239,6 +240,7 @@ export function DisputeChat({
                 : "Escreva sua mensagem..."
             }
             rows={3}
+            maxLength={MAX_CHAT_MESSAGE}
             disabled={pending}
             aria-label="Nova mensagem"
           />

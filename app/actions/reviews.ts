@@ -7,6 +7,7 @@ import { isUniqueViolation } from "@/lib/db-errors"
 import { order, review } from "@/lib/db/schema"
 import { getUserId } from "@/lib/session"
 import { withTransaction } from "@/lib/wallet"
+import { MAX_REVIEW_COMMENT } from "@/lib/text-limits"
 import type { ActionResult } from "@/app/actions/auth"
 
 /**
@@ -49,7 +50,7 @@ export async function submitReview(input: {
   if (existing) return { ok: false, error: "Você já avaliou este pedido." }
 
   const comment = input.comment.trim()
-  if (comment.length > 1000)
+  if (comment.length > MAX_REVIEW_COMMENT)
     return { ok: false, field: "comment", error: "O comentário pode ter até 1000 caracteres." }
 
   try {
