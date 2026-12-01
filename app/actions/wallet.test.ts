@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { createTestDb, type TestDb } from "@/lib/test-db"
 
 /**
@@ -342,6 +342,38 @@ describe("requestWithdrawal", () => {
     await requestWithdrawal("100,00")
 
     expect(await wallet("bia")).toEqual({ availableCents: 50_000, heldCents: 0 })
+  })
+})
+
+describe("interruptor do depósito de demonstração (ELLOWIN_DEMO_DEPOSIT)", () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it("desligado: recusa o depósito sem creditar nada nem gastar o limite por hora", async () => {
+    vi.stubEnv("ELLOWIN_DEMO_DEPOSIT", "off")
+    holder.userId = "bia"
+    const result = await addFunds("100,00")
+    expect(result).toMatchObject({ ok: false })
+    expect(result.error).toMatch(/desativado/)
+    expect(await wallet("bia")).toBeUndefined()
+    expect(await ledger("bia")).toEqual([])
+    expect((await t.query(`SELECT count(*)::int AS n FROM "auth_attempt" WHERE "key" LIKE 'deposit:%'`)).rows[0].n).toBe(0)
+  })
+
+  it("desligado também recusa com chave de idempotência, e o saque continua funcionando", async () => {
+    vi.stubEnv("ELLOWIN_DEMO_DEPOSIT", "false")
+    await addSeller("ana")
+    await fund("ana", 50_000)
+    holder.userId = "ana"
+    expect(await addFunds("100,00", "tentativa-desligado-001")).toMatchObject({ ok: false })
+    expect(await requestWithdrawal("100,00")).toMatchObject({ ok: true })
+    expect(await wallet("ana")).toEqual({ availableCents: 40_000, heldCents: 0 })
+  })
+
+  it("ligado (padrão) credita como sempre", async () => {
+    vi.stubEnv("ELLOWIN_DEMO_DEPOSIT", "on")
+    holder.userId = "bia"
+    expect(await addFunds("100,00")).toMatchObject({ ok: true })
+    expect(await wallet("bia")).toEqual({ availableCents: 10_000, heldCents: 0 })
   })
 })
 

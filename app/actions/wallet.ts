@@ -4,6 +4,7 @@ import { eq, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { db } from "@/lib/db"
 import { sellerApplication } from "@/lib/db/schema"
+import { DEMO_DEPOSIT_OFF_MESSAGE, demoDepositEnabled } from "@/lib/demo-deposit"
 import { withIdempotency } from "@/lib/idempotency"
 import { formatCents, parseToCents } from "@/lib/money"
 import { maskPixKey } from "@/lib/pix"
@@ -26,6 +27,8 @@ const MAX_DAILY_DEPOSIT_CENTS = 1_000_000 // R$ 10.000 acumulados a cada 24h
  */
 export async function addFunds(amount: string, idempotencyKey?: string): Promise<ActionResult> {
   const userId = await getUserId()
+  // Interruptor do depósito de demonstração (lib/demo-deposit.ts): desligado, a ação nem chega ao saldo.
+  if (!demoDepositEnabled()) return { ok: false, error: DEMO_DEPOSIT_OFF_MESSAGE }
   // Mesma tentativa repetida (duplo clique, nova tentativa de rede) credita UMA vez: ver lib/idempotency.ts.
   return withIdempotency(userId, "deposit", idempotencyKey, () => addFundsOnce(userId, amount))
 }

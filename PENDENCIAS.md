@@ -152,6 +152,10 @@ Atualizado em 2026-10-11. O que já foi entregue está no histórico do Git; aqu
 - [ ] **Aplicar a migração 0016 (chave de idempotência)** com `pnpm db:migrate` (só cria a tabela `idempotency_key`; é seguro e pode ir a qualquer
   hora: sem ela o site funciona como antes, sem a proteção contra clique duplo em compra, saque e depósito).
 
+- [ ] **No dia em que houver gateway de pagamento:** definir `ELLOWIN_DEMO_DEPOSIT=off` na Vercel (some o "Adicionar saldo" de mentira da tela e da ação)
+  e creditar saldo só por webhook assinado do gateway, idempotente pelo id do pagamento. Hoje o interruptor está LIGADO de propósito (sem ele ninguém
+  consegue saldo no site publicado). Para desligar já, basta criar a variável.
+
 ## 5. Limpeza e ajustes de repositório
 
 - [ ] Apagar à mão a pasta vazia `.claude/worktrees/elated-goldstine-196bb8` (o OneDrive a mantém travada).

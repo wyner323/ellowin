@@ -417,6 +417,23 @@ describe("carteira", () => {
     expect(t1).not.toContain("Depósito alheio")
     expect(t1).not.toContain("R$ 999,99")
   })
+
+  it("depósito de demonstração: ligado por padrão (mostra o formulário); com ELLOWIN_DEMO_DEPOSIT=off a tela só avisa que foi desativado", async () => {
+    as("comprador")
+    const ligado = await txt(CarteiraPage(sp({})))
+    expect(ligado).toContain("Depósito simulado para testar compras")
+    expect(ligado).not.toContain("desativado")
+
+    vi.stubEnv("ELLOWIN_DEMO_DEPOSIT", "off")
+    try {
+      const desligado = await txt(CarteiraPage(sp({})))
+      expect(desligado).toContain("O depósito de demonstração está desativado")
+      expect(desligado).not.toContain("Depósito simulado para testar compras")
+      expect(desligado).not.toContain("Valor em reais\n") // sem o campo de valor do depósito
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
 })
 
 /* ---------------------------------------------------------------------------

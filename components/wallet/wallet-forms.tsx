@@ -38,13 +38,16 @@ const MIN_WITHDRAWAL_CENTS = 1000 // espelha requestWithdrawal (app/actions/wall
 export function WalletForms({
   availableCents,
   payout,
+  depositEnabled,
 }: {
   availableCents: number
   payout: PayoutState
+  /** Interruptor do depósito de demonstração (lib/demo-deposit.ts), lido no servidor. */
+  depositEnabled: boolean
 }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <DepositCard />
+      {depositEnabled ? <DepositCard /> : <DepositOffCard />}
       <WithdrawCard availableCents={availableCents} payout={payout} />
     </div>
   )
@@ -72,6 +75,19 @@ function CardHeader({
       </div>
       <p className="text-xs leading-relaxed text-muted-foreground">{description}</p>
     </>
+  )
+}
+
+/** Sem o depósito de demonstração (interruptor desligado): a carteira só mostra que o depósito real ainda vai chegar. */
+function DepositOffCard() {
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5">
+      <CardHeader
+        icon={<ArrowDownToLine className="size-4" aria-hidden="true" />}
+        title="Adicionar saldo"
+        description="O depósito de demonstração está desativado. O depósito por Pix chega em breve."
+      />
+    </div>
   )
 }
 

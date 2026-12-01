@@ -6,6 +6,7 @@ import { SiteFooter } from "@/components/site-footer"
 import { LiveRefresh } from "@/components/live-refresh"
 import { WalletForms } from "@/components/wallet/wallet-forms"
 import { Badge } from "@/components/ui/badge"
+import { demoDepositEnabled } from "@/lib/demo-deposit"
 import { formatCents } from "@/lib/money"
 import { getSession } from "@/lib/session"
 import { Pagination } from "@/components/pagination"
@@ -93,7 +94,7 @@ export default async function CarteiraPage({
             <h2 id="movimentar" className="sr-only">
               Movimentar saldo
             </h2>
-            <WalletForms availableCents={summary.availableCents} payout={payout} />
+            <WalletForms availableCents={summary.availableCents} payout={payout} depositEnabled={demoDepositEnabled()} />
           </section>
 
           <section className="mt-8 flex flex-col gap-3" aria-labelledby="extrato">
