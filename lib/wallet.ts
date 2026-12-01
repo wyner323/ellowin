@@ -376,7 +376,7 @@ export async function getDailyBalanceHistory(userId: string, days = 30) {
     `SELECT to_char(d, 'YYYY-MM-DD') AS "day",
             (SELECT t."balanceAfterCents"
                FROM "wallet_transaction" t
-              WHERE t."userId" = $1 AND t."createdAt" < d + interval '1 day'
+              WHERE t."userId" = $1 AND t."createdAt"::timestamptz < (d + interval '1 day') AT TIME ZONE 'UTC'
               ORDER BY t."createdAt" DESC, t."id" DESC
               LIMIT 1) AS "balanceCents"
        FROM generate_series(

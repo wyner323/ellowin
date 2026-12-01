@@ -156,6 +156,10 @@ Atualizado em 2026-10-11. O que já foi entregue está no histórico do Git; aqu
   e creditar saldo só por webhook assinado do gateway, idempotente pelo id do pagamento. Hoje o interruptor está LIGADO de propósito (sem ele ninguém
   consegue saldo no site publicado). Para desligar já, basta criar a variável.
 
+- [ ] **Aplicar a migração 0017 (datas com fuso)** com `pnpm db:migrate`. Converte as 63 colunas de data de `timestamp` para `timestamptz` sem mudar nenhum
+  instante (a conversão é explícita em UTC). Pode ser aplicada antes ou depois do deploy: o código funciona nos dois estados. Em tabelas pequenas leva segundos;
+  antes, se quiser, tire um backup/branch do Neon. Depois dela, uma máquina fora de UTC deixa de gravar e ler datas deslocadas.
+
 ## 5. Limpeza e ajustes de repositório
 
 - [ ] Apagar à mão a pasta vazia `.claude/worktrees/elated-goldstine-196bb8` (o OneDrive a mantém travada).

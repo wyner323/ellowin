@@ -36,7 +36,7 @@ export async function GET(request: Request) {
   const statusParam = url.searchParams.get("status")
   const status = statusParam && Object.hasOwn(ORDER_STATUS_LABEL, statusParam) ? statusParam : null
 
-  const local = (col: string) => `((${col}) AT TIME ZONE 'UTC') AT TIME ZONE '${TZ}'`
+  const local = (col: string) => `((${col})::timestamptz AT TIME ZONE '${TZ}')`
   const stamp = (col: string) => `to_char(${local(col)}, 'DD/MM/YYYY HH24:MI')`
 
   const { rows } = await pool.query<{

@@ -16,7 +16,7 @@ export async function getMonthlyStatement(sellerId: string, months = STATEMENT_M
   const oldest = keys[keys.length - 1]
 
   const { rows } = await pool.query<{ month: string; sales: number; gross: string; fee: string; net: string }>(
-    `SELECT to_char(((o."completedAt" AT TIME ZONE 'UTC') AT TIME ZONE '${TZ}'), 'YYYY-MM') AS month,
+    `SELECT to_char((o."completedAt"::timestamptz AT TIME ZONE '${TZ}'), 'YYYY-MM') AS month,
             count(*)::int AS sales,
             sum(o."amountCents")::bigint AS gross,
             sum(o."feeCents")::bigint AS fee,
@@ -25,7 +25,7 @@ export async function getMonthlyStatement(sellerId: string, months = STATEMENT_M
       WHERE o."sellerId" = $1
         AND o."status" = 'concluido'
         AND o."completedAt" IS NOT NULL
-        AND to_char(((o."completedAt" AT TIME ZONE 'UTC') AT TIME ZONE '${TZ}'), 'YYYY-MM') >= $2
+        AND to_char((o."completedAt"::timestamptz AT TIME ZONE '${TZ}'), 'YYYY-MM') >= $2
       GROUP BY 1`,
     [sellerId, oldest],
   )

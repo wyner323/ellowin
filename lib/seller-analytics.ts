@@ -15,7 +15,7 @@ import { MIN_PRICE_PEERS as MIN_PEERS, delta, priceVsMarket, ratio, topWithOther
 
 const TZ = "America/Sao_Paulo"
 /** Dia de calendário de Brasília de uma coluna `timestamp` guardada em UTC. */
-const localDay = (col: string) => `(((${col}) AT TIME ZONE 'UTC') AT TIME ZONE '${TZ}')::date`
+const localDay = (col: string) => `(((${col})::timestamptz AT TIME ZONE '${TZ}'))::date`
 const TODAY = `(now() AT TIME ZONE '${TZ}')::date`
 
 export type DayPoint = {

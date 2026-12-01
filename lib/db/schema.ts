@@ -39,7 +39,7 @@ export const user = pgTable("user", {
   /** user | moderator | admin */
   role: text("role").notNull().default("user"),
   /** Última atividade autenticada — status online/offline no perfil público. Atualizado (com throttle) em getUserId(). */
-  lastActiveAt: timestamp("lastActiveAt"),
+  lastActiveAt: timestamp("lastActiveAt", { withTimezone: true }),
   /**
    * Conta anonimizada a pedido do titular (LGPD, direito de exclusão) — ver
    * lib/account-deletion.ts. `name`/`email`/`displayName` viram placeholders,
@@ -47,19 +47,19 @@ export const user = pgTable("user", {
    * apontam para ela) e o CPF/documento continuam guardados pelo prazo legal
    * de retenção fiscal e antifraude.
    */
-  deletedAt: timestamp("deletedAt"),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
-  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  deletedAt: timestamp("deletedAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   uniqueIndex("user_display_name_unique_idx").on(sql`lower(${t.displayName})`).where(sql`${t.displayName} is not null`),
 ])
 
 export const session = pgTable("session", {
   id: text("id").primaryKey(),
-  expiresAt: timestamp("expiresAt").notNull(),
+  expiresAt: timestamp("expiresAt", { withTimezone: true }).notNull(),
   token: text("token").notNull().unique(),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
-  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).notNull().defaultNow(),
   ipAddress: text("ipAddress"),
   userAgent: text("userAgent"),
   userId: text("userId")
@@ -79,12 +79,12 @@ export const account = pgTable("account", {
   accessToken: text("accessToken"),
   refreshToken: text("refreshToken"),
   idToken: text("idToken"),
-  accessTokenExpiresAt: timestamp("accessTokenExpiresAt"),
-  refreshTokenExpiresAt: timestamp("refreshTokenExpiresAt"),
+  accessTokenExpiresAt: timestamp("accessTokenExpiresAt", { withTimezone: true }),
+  refreshTokenExpiresAt: timestamp("refreshTokenExpiresAt", { withTimezone: true }),
   scope: text("scope"),
   password: text("password"),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
-  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("account_userId_idx").on(t.userId),
 ])
@@ -93,9 +93,9 @@ export const verification = pgTable("verification", {
   id: text("id").primaryKey(),
   identifier: text("identifier").notNull(),
   value: text("value").notNull(),
-  expiresAt: timestamp("expiresAt").notNull(),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
-  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  expiresAt: timestamp("expiresAt", { withTimezone: true }).notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).notNull().defaultNow(),
 })
 
 /* ---------------------------------------------------------------------------
@@ -114,8 +114,8 @@ export const profile = pgTable("profile", {
   birthDate: text("birthDate"),
   phoneVerified: boolean("phoneVerified").notNull().default(false),
   cpfVerified: boolean("cpfVerified").notNull().default(false),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
-  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).notNull().defaultNow(),
 })
 
 export const sellerApplication = pgTable("seller_application", {
@@ -135,14 +135,14 @@ export const sellerApplication = pgTable("seller_application", {
   pixKeyType: text("pixKeyType"),
   pixKey: text("pixKey"),
   /** Última vez que a chave Pix mudou — saque fica bloqueado por 24h depois (ver requestWithdrawal). */
-  pixKeyChangedAt: timestamp("pixKeyChangedAt"),
+  pixKeyChangedAt: timestamp("pixKeyChangedAt", { withTimezone: true }),
   bankHolder: text("bankHolder"),
   acceptedTerms: boolean("acceptedTerms").notNull().default(false),
   currentStep: integer("currentStep").notNull().default(1),
   level: integer("level").notNull().default(1),
   status: text("status").notNull().default("em_andamento"),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
-  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   uniqueIndex("seller_application_store_slug_unique_idx").on(sql`lower(${t.storeSlug})`).where(sql`${t.storeSlug} is not null`),
 ])
@@ -156,9 +156,9 @@ export const otpCode = pgTable("otp_code", {
   destination: text("destination").notNull(),
   code: text("code").notNull(),
   attempts: integer("attempts").notNull().default(0),
-  consumedAt: timestamp("consumedAt"),
-  expiresAt: timestamp("expiresAt").notNull(),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  consumedAt: timestamp("consumedAt", { withTimezone: true }),
+  expiresAt: timestamp("expiresAt", { withTimezone: true }).notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("otp_code_lookup_idx").on(t.userId, t.channel, t.createdAt),
 ])
@@ -179,8 +179,8 @@ export const wallet = pgTable("wallet", {
     .references(() => user.id),
   availableCents: integer("availableCents").notNull().default(0),
   heldCents: integer("heldCents").notNull().default(0),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
-  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   // Rede de segurança: mesmo que um bug de aplicação tente, o banco recusa saldo negativo.
   check("wallet_available_nonneg", sql`${t.availableCents} >= 0`),
@@ -199,7 +199,7 @@ export const walletTransaction = pgTable("wallet_transaction", {
   amountCents: integer("amountCents").notNull(),
   balanceAfterCents: integer("balanceAfterCents").notNull(),
   description: text("description"),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("wallet_tx_user_created_idx").on(t.userId, t.createdAt),
   check("wallet_tx_balance_nonneg", sql`${t.balanceAfterCents} >= 0`),
@@ -234,8 +234,8 @@ export const product = pgTable("product", {
   ratingSum: integer("ratingSum").notNull().default(0),
   ratingCount: integer("ratingCount").notNull().default(0),
   salesCount: integer("salesCount").notNull().default(0),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
-  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("product_seller_idx").on(t.sellerId),
   index("product_category_idx").on(t.categorySlug),
@@ -253,7 +253,7 @@ export const productImage = pgTable("product_image", {
     .references(() => product.id, { onDelete: "cascade" }),
   url: text("url").notNull(),
   sortOrder: integer("sortOrder").notNull().default(0),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("product_image_product_idx").on(t.productId, t.sortOrder),
 ])
@@ -270,7 +270,7 @@ export const productVariant = pgTable("product_variant", {
   deliveryNote: text("deliveryNote"),
   sortOrder: integer("sortOrder").notNull().default(0),
   active: boolean("active").notNull().default(true),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("variant_product_idx").on(t.productId),
   check("variant_price_positive", sql`${t.priceCents} > 0`),
@@ -296,9 +296,9 @@ export const stockBatch = pgTable("stock_batch", {
   /** Origem do estoque declarada pelo vendedor neste envio (texto livre, opcional). */
   statement: text("statement"),
   reviewedBy: text("reviewedBy").references(() => user.id),
-  reviewedAt: timestamp("reviewedAt"),
+  reviewedAt: timestamp("reviewedAt", { withTimezone: true }),
   reviewNote: text("reviewNote"),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("stock_batch_status_idx").on(t.status, t.id),
   index("stock_batch_seller_idx").on(t.sellerId),
@@ -329,8 +329,8 @@ export const deliveryStockItem = pgTable("delivery_stock_item", {
     .references(() => order.id),
   /** Lote em que o item entrou; nulo = item anterior aos lotes (vale como aprovado). */
   batchId: integer("batchId").references(() => stockBatch.id),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
-  soldAt: timestamp("soldAt"),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
+  soldAt: timestamp("soldAt", { withTimezone: true }),
 }, (t) => [
   uniqueIndex("delivery_stock_variant_hash_idx").on(t.variantId, t.payloadHash),
   index("delivery_stock_available_idx").on(t.variantId, t.id).where(sql`${t.orderId} is null`),
@@ -353,8 +353,8 @@ export const productQuestion = pgTable("product_question", {
     .references(() => user.id),
   question: text("question").notNull(),
   answer: text("answer"),
-  answeredAt: timestamp("answeredAt"),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  answeredAt: timestamp("answeredAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("product_question_product_idx").on(t.productId),
 ])
@@ -368,7 +368,7 @@ export const sellerGoal = pgTable("seller_goal", {
     .primaryKey()
     .references(() => user.id, { onDelete: "cascade" }),
   monthlyGoalCents: integer("monthlyGoalCents").notNull(),
-  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   check("seller_goal_positive", sql`${t.monthlyGoalCents} > 0`),
 ])
@@ -416,12 +416,12 @@ export const order = pgTable("order", {
   /** aguardando_entrega | entregue | concluido | em_disputa | reembolsado | cancelado */
   status: text("status").notNull().default("aguardando_entrega"),
   deliveryPayload: text("deliveryPayload"),
-  deliveredAt: timestamp("deliveredAt"),
+  deliveredAt: timestamp("deliveredAt", { withTimezone: true }),
   /** Prazo prometido, congelado a partir de product.deliveryTime na compra — mesmo motivo de productTitle/variantLabel acima. Null pra entrega automática ou pedidos anteriores a esta coluna. */
-  deliveryDueAt: timestamp("deliveryDueAt"),
-  autoReleaseAt: timestamp("autoReleaseAt"),
-  completedAt: timestamp("completedAt"),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  deliveryDueAt: timestamp("deliveryDueAt", { withTimezone: true }),
+  autoReleaseAt: timestamp("autoReleaseAt", { withTimezone: true }),
+  completedAt: timestamp("completedAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("order_buyer_idx").on(t.buyerId),
   index("order_seller_idx").on(t.sellerId),
@@ -449,7 +449,7 @@ export const review = pgTable("review", {
     .references(() => user.id),
   rating: integer("rating").notNull(),
   comment: text("comment"),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("review_product_idx").on(t.productId),
   index("review_seller_idx").on(t.sellerId),
@@ -470,14 +470,14 @@ export const dispute = pgTable("dispute", {
   /** aberta | em_analise | resolvida_comprador | resolvida_vendedor | cancelada */
   status: text("status").notNull().default("aberta"),
   /** SLA: suporte fala no mesmo dia (24h), vendedor tem 48h úteis, resolução em 48h. */
-  firstContactDueAt: timestamp("firstContactDueAt").notNull(),
-  sellerResponseDueAt: timestamp("sellerResponseDueAt").notNull(),
-  resolutionDueAt: timestamp("resolutionDueAt").notNull(),
-  sellerFirstResponseAt: timestamp("sellerFirstResponseAt"),
+  firstContactDueAt: timestamp("firstContactDueAt", { withTimezone: true }).notNull(),
+  sellerResponseDueAt: timestamp("sellerResponseDueAt", { withTimezone: true }).notNull(),
+  resolutionDueAt: timestamp("resolutionDueAt", { withTimezone: true }).notNull(),
+  sellerFirstResponseAt: timestamp("sellerFirstResponseAt", { withTimezone: true }),
   moderatorId: text("moderatorId").references(() => user.id),
   resolution: text("resolution"),
-  resolvedAt: timestamp("resolvedAt"),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  resolvedAt: timestamp("resolvedAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("dispute_status_response_due_idx").on(t.status, t.sellerResponseDueAt),
 ])
@@ -496,7 +496,7 @@ export const orderMessage = pgTable("order_message", {
   /** buyer | seller | system */
   authorRole: text("authorRole").notNull(),
   body: text("body").notNull(),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("order_message_order_idx").on(t.orderId),
 ])
@@ -515,7 +515,7 @@ export const favorite = pgTable("favorite", {
     .notNull()
     .references(() => product.id, { onDelete: "cascade" }),
   baselineCents: integer("baselineCents"),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   primaryKey({ columns: [t.userId, t.productId] }),
   index("favorite_product_idx").on(t.productId),
@@ -535,8 +535,8 @@ export const reviewReply = pgTable("review_reply", {
     .notNull()
     .references(() => user.id),
   body: text("body").notNull(),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
-  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("review_reply_seller_idx").on(t.sellerId),
   check("review_reply_body_length", sql`char_length(${t.body}) between 3 and 500`),
@@ -554,7 +554,7 @@ export const disputeMessage = pgTable("dispute_message", {
   body: text("body").notNull(),
   /** Nota interna: visível apenas para a moderação. */
   internal: boolean("internal").notNull().default(false),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("dispute_message_dispute_idx").on(t.disputeId),
 ])
@@ -579,7 +579,7 @@ export const sellerAccountFlag = pgTable("seller_account_flag", {
     .notNull()
     .references(() => user.id),
   note: text("note").notNull(),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("seller_account_flag_seller_idx").on(t.sellerId),
 ])
@@ -598,7 +598,7 @@ export const notificationLog = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     kind: text("kind").notNull(),
     refId: text("refId").notNull(),
-    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("notification_log_unique_idx").on(t.userId, t.kind, t.refId)],
 )
@@ -614,7 +614,7 @@ export const authAttempt = pgTable(
   {
     id: serial("id").primaryKey(),
     key: text("key").notNull(),
-    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("auth_attempt_key_created_idx").on(t.key, t.createdAt)],
 )
@@ -643,8 +643,8 @@ export const report = pgTable(
     status: text("status").notNull().default("aberta"),
     moderatorId: text("moderatorId").references(() => user.id),
     resolutionNote: text("resolutionNote"),
-    createdAt: timestamp("createdAt").notNull().defaultNow(),
-    resolvedAt: timestamp("resolvedAt"),
+    createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp("resolvedAt", { withTimezone: true }),
   },
   (t) => [
     index("report_status_idx").on(t.status),
@@ -678,10 +678,10 @@ export const sellerCategoryApproval = pgTable(
     decisionNote: text("decisionNote"),
     /** Id da pessoa da moderação, ou "migracao" para o que já vendia antes da análise existir. */
     decidedBy: text("decidedBy"),
-    decidedAt: timestamp("decidedAt"),
+    decidedAt: timestamp("decidedAt", { withTimezone: true }),
     stockReview: boolean("stockReview").notNull().default(true),
-    createdAt: timestamp("createdAt").notNull().defaultNow(),
-    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+    createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex("seller_category_approval_user_category_idx").on(t.userId, t.categorySlug),
@@ -699,7 +699,7 @@ export const orderBuyerInfo = pgTable("order_buyer_info", {
     .primaryKey()
     .references(() => order.id, { onDelete: "cascade" }),
   info: jsonb("info").$type<Record<string, string>>().notNull(),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
 })
 
 /**
@@ -715,7 +715,7 @@ export const idempotencyKey = pgTable("idempotency_key", {
   key: text("key").notNull(),
   status: text("status").notNull().default("pendente"),
   response: jsonb("response"),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   primaryKey({ columns: [t.userId, t.action, t.key] }),
   index("idempotency_key_created_idx").on(t.createdAt),

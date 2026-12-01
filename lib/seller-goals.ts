@@ -28,7 +28,7 @@ export async function getMonthProgressInputs(sellerId: string): Promise<MonthPro
             to_char(${TODAY}, 'YYYY-MM') AS month
        FROM "order" o
       WHERE o."sellerId" = $1 AND o."status" = 'concluido' AND o."completedAt" IS NOT NULL
-        AND (((o."completedAt") AT TIME ZONE 'UTC') AT TIME ZONE '${TZ}')::date >= date_trunc('month', ${TODAY})::date`,
+        AND ((o."completedAt"::timestamptz AT TIME ZONE '${TZ}'))::date >= date_trunc('month', ${TODAY})::date`,
     [sellerId],
   )
   const base = { revenueCents: Number(rows[0].revenue), dayOfMonth: rows[0].day, daysInMonth: rows[0].days, month: rows[0].month }
