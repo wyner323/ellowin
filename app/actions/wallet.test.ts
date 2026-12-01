@@ -345,6 +345,74 @@ describe("requestWithdrawal", () => {
   })
 })
 
+describe("idempotência: a mesma tentativa repetida vale uma vez", () => {
+  const KEY = "tentativa-de-teste-0001"
+
+  it("depósito repetido com a mesma chave (duplo clique) credita UMA vez e devolve o mesmo resultado", async () => {
+    holder.userId = "bia"
+    const first = await addFunds("100,00", KEY)
+    const second = await addFunds("100,00", KEY)
+    expect(first).toMatchObject({ ok: true })
+    expect(second).toEqual(first)
+    expect(await wallet("bia")).toEqual({ availableCents: 10_000, heldCents: 0 })
+    expect(await ledger("bia")).toHaveLength(1)
+  })
+
+  it("rajada de depósitos com a mesma chave: um crédito só", async () => {
+    holder.userId = "bia"
+    const results = await Promise.all(Array.from({ length: 6 }, () => addFunds("50,00", KEY)))
+    expect(results.every((r) => r.ok)).toBe(true)
+    expect(await wallet("bia")).toEqual({ availableCents: 5_000, heldCents: 0 })
+  })
+
+  it("chaves diferentes são tentativas diferentes: cada uma credita", async () => {
+    holder.userId = "bia"
+    await addFunds("50,00", "tentativa-de-teste-000A")
+    await addFunds("50,00", "tentativa-de-teste-000B")
+    expect(await wallet("bia")).toEqual({ availableCents: 10_000, heldCents: 0 })
+  })
+
+  it("saque repetido (duplo clique em 'Confirmar saque') debita UMA vez, mesmo com saldo para duas", async () => {
+    await addSeller("ana")
+    await fund("ana", 50_000)
+    holder.userId = "ana"
+    const results = await Promise.all([requestWithdrawal("100,00", KEY), requestWithdrawal("100,00", KEY), requestWithdrawal("100,00", KEY)])
+    expect(results.every((r) => r.ok)).toBe(true)
+    expect(await wallet("ana")).toEqual({ availableCents: 40_000, heldCents: 0 })
+    expect((await ledger("ana")).filter((l) => l.kind === "saque")).toHaveLength(1)
+  })
+
+  it("sem chave nada muda: dois saques iguais debitam duas vezes (como antes)", async () => {
+    await addSeller("ana")
+    await fund("ana", 50_000)
+    holder.userId = "ana"
+    await requestWithdrawal("100,00")
+    await requestWithdrawal("100,00")
+    expect(await wallet("ana")).toEqual({ availableCents: 30_000, heldCents: 0 })
+  })
+
+  it("a recusa é repetida igual, sem tentar de novo", async () => {
+    await addSeller("ana")
+    holder.userId = "ana" // sem saldo
+    const first = await requestWithdrawal("100,00", KEY)
+    await fund("ana", 50_000) // o saldo chega depois, mas a MESMA tentativa continua recusada
+    const second = await requestWithdrawal("100,00", KEY)
+    expect(first).toMatchObject({ ok: false })
+    expect(second).toEqual(first)
+    expect(await wallet("ana")).toEqual({ availableCents: 50_000, heldCents: 0 })
+  })
+
+  it("a chave de uma pessoa não vale para outra", async () => {
+    await addSeller("ana")
+    await fund("ana", 50_000)
+    holder.userId = "bia"
+    await addFunds("20,00", KEY)
+    holder.userId = "ana"
+    await requestWithdrawal("100,00", KEY) // mesma chave, outra pessoa e outra ação: roda
+    expect(await wallet("ana")).toEqual({ availableCents: 40_000, heldCents: 0 })
+  })
+})
+
 describe("conferência do dinheiro depois de depósitos e saques", () => {
   it("o que entrou menos o que saiu bate com os saldos", async () => {
     await addSeller("ana")

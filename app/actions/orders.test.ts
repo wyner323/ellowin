@@ -183,6 +183,66 @@ async function deliverAs(orderId: number, sellerId = "seller") {
  * purchase
  * ------------------------------------------------------------------------ */
 
+describe("purchase: idempotência", () => {
+  const KEY = "tentativa-de-compra-0001"
+
+  it("a mesma tentativa repetida (duplo clique) cria UM pedido, debita UMA vez e baixa UM do estoque", async () => {
+    const { variantId } = await addListing({ priceCents: 10_000, stock: 5 })
+    holder.userId = "buyer"
+
+    const first = await purchase(variantId, 10_000, undefined, undefined, KEY)
+    const second = await purchase(variantId, 10_000, undefined, undefined, KEY)
+
+    expect(first).toMatchObject({ ok: true })
+    expect(second).toEqual(first)
+    expect(await orderCount()).toBe(1)
+    expect(await stockOf(variantId)).toBe(4)
+    expect(await wallet("buyer")).toMatchObject({ heldCents: 10_000 })
+  })
+
+  it("rajada de cliques com a mesma chave: um pedido só", async () => {
+    const { variantId } = await addListing({ priceCents: 10_000, stock: 5 })
+    holder.userId = "buyer"
+    const results = await Promise.all(Array.from({ length: 6 }, () => purchase(variantId, 10_000, undefined, undefined, KEY)))
+    expect(results.every((r) => r.ok && r.orderId === results[0].orderId)).toBe(true)
+    expect(await orderCount()).toBe(1)
+    expect(await stockOf(variantId)).toBe(4)
+  })
+
+  it("chave nova é compra nova (quem quer comprar duas vezes, compra)", async () => {
+    const { variantId } = await addListing({ priceCents: 10_000, stock: 5 })
+    holder.userId = "buyer"
+    await purchase(variantId, 10_000, undefined, undefined, "tentativa-de-compra-000A")
+    await purchase(variantId, 10_000, undefined, undefined, "tentativa-de-compra-000B")
+    expect(await orderCount()).toBe(2)
+  })
+
+  it("sem chave continua como antes (cada chamada é uma compra)", async () => {
+    const { variantId } = await addListing({ priceCents: 10_000, stock: 5 })
+    holder.userId = "buyer"
+    await purchase(variantId, 10_000)
+    await purchase(variantId, 10_000)
+    expect(await orderCount()).toBe(2)
+  })
+
+  it("a recusa também é repetida igual: 'Item esgotado' não vira uma segunda tentativa", async () => {
+    const { variantId } = await addListing({ priceCents: 10_000, stock: 0 })
+    holder.userId = "buyer"
+    const first = await purchase(variantId, 10_000, undefined, undefined, KEY)
+    expect(first).toMatchObject({ ok: false, error: "Item esgotado." })
+    await t.query(`UPDATE "product_variant" SET "stock" = 3 WHERE "id" = $1`, [variantId])
+    expect(await purchase(variantId, 10_000, undefined, undefined, KEY)).toEqual(first)
+    expect(await orderCount()).toBe(0)
+  })
+
+  it("chave fora do formato é recusada antes de tocar no dinheiro", async () => {
+    const { variantId } = await addListing({ priceCents: 10_000, stock: 1 })
+    holder.userId = "buyer"
+    expect(await purchase(variantId, 10_000, undefined, undefined, "curta")).toMatchObject({ ok: false })
+    expect(await orderCount()).toBe(0)
+  })
+})
+
 describe("purchase", () => {
   it("cria o pedido com o preço do BANCO, põe o dinheiro em custódia e baixa o estoque", async () => {
     const { variantId } = await addListing({ priceCents: 10_000, stock: 3 })

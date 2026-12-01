@@ -701,3 +701,23 @@ export const orderBuyerInfo = pgTable("order_buyer_info", {
   info: jsonb("info").$type<Record<string, string>>().notNull(),
   createdAt: timestamp("createdAt").notNull().defaultNow(),
 })
+
+/**
+ * Chave de idempotência (migração 0016): a mesma tentativa de compra, saque ou depósito, repetida (duplo clique, nova tentativa
+ * depois de a rede cair, duas abas), vale uma vez. `response` guarda o resultado da primeira execução para devolver às cópias.
+ * Tabela própria e tolerada ausente (`lib/idempotency.ts`): sem a migração, as ações rodam sem proteção em vez de falhar.
+ */
+export const idempotencyKey = pgTable("idempotency_key", {
+  userId: text("userId")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  action: text("action").notNull(),
+  key: text("key").notNull(),
+  status: text("status").notNull().default("pendente"),
+  response: jsonb("response"),
+  createdAt: timestamp("createdAt").notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.action, t.key] }),
+  index("idempotency_key_created_idx").on(t.createdAt),
+  check("idempotency_key_status_check", sql`${t.status} in ('pendente', 'concluido')`),
+])

@@ -149,6 +149,9 @@ Atualizado em 2026-10-11. O que já foi entregue está no histórico do Git; aqu
   sobrescritas). Depois, `pnpm loadtest --alvo <preview> --agentes sondagem,abuso`. Para os perfis `estresse` e `pico`, avisar
   a Vercel antes. Nunca apontar para `ellowin.com.br` (o corredor recusa).
 
+- [ ] **Aplicar a migração 0016 (chave de idempotência)** com `pnpm db:migrate` (só cria a tabela `idempotency_key`; é seguro e pode ir a qualquer
+  hora: sem ela o site funciona como antes, sem a proteção contra clique duplo em compra, saque e depósito).
+
 ## 5. Limpeza e ajustes de repositório
 
 - [ ] Apagar à mão a pasta vazia `.claude/worktrees/elated-goldstine-196bb8` (o OneDrive a mantém travada).

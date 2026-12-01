@@ -18,6 +18,7 @@ import { buyerInfoTableExistsIn } from "@/lib/buyer-info"
 import { sellerMayList } from "@/lib/category-approval"
 import { categoryRule, describeBuyerInfo, sanitizeBuyerInfo } from "@/lib/category-rules"
 import { hoursForDeliveryTime } from "@/lib/delivery"
+import { withIdempotency } from "@/lib/idempotency"
 import { AUTO_RELEASE_DAYS, formatCents, splitOrderAmount } from "@/lib/money"
 import { notifyLowStock, notifyOrder } from "@/lib/notify"
 import { parsePurchaseQuantity } from "@/lib/purchase-limits"
@@ -69,8 +70,20 @@ export async function purchase(
   expectedPriceCents: number,
   buyerInfo?: Record<string, string>,
   quantity?: number,
+  idempotencyKey?: string,
 ): Promise<ActionResult & { orderId?: number; orderIds?: number[] }> {
   const buyerId = await getUserId()
+  // Mesma tentativa repetida (duplo clique, nova tentativa de rede, duas abas) = UMA compra: ver lib/idempotency.ts.
+  return withIdempotency(buyerId, "purchase", idempotencyKey, () => purchaseOnce(buyerId, variantId, expectedPriceCents, buyerInfo, quantity))
+}
+
+async function purchaseOnce(
+  buyerId: string,
+  variantId: number,
+  expectedPriceCents: number,
+  buyerInfo?: Record<string, string>,
+  quantity?: number,
+): Promise<ActionResult & { orderId?: number; orderIds?: number[] }> {
 
   const units = parsePurchaseQuantity(quantity)
   if (units === null) return { ok: false, field: "quantity", error: "Quantidade inválida." }

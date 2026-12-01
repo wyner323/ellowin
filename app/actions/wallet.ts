@@ -4,6 +4,7 @@ import { eq, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { db } from "@/lib/db"
 import { sellerApplication } from "@/lib/db/schema"
+import { withIdempotency } from "@/lib/idempotency"
 import { formatCents, parseToCents } from "@/lib/money"
 import { maskPixKey } from "@/lib/pix"
 import { hitRateLimit } from "@/lib/rate-limit"
@@ -23,8 +24,13 @@ const MAX_DAILY_DEPOSIT_CENTS = 1_000_000 // R$ 10.000 acumulados a cada 24h
  * é creditado aqui para que os fluxos de custódia, disputa e reembolso possam
  * ser exercitados de ponta a ponta.
  */
-export async function addFunds(amount: string): Promise<ActionResult> {
+export async function addFunds(amount: string, idempotencyKey?: string): Promise<ActionResult> {
   const userId = await getUserId()
+  // Mesma tentativa repetida (duplo clique, nova tentativa de rede) credita UMA vez: ver lib/idempotency.ts.
+  return withIdempotency(userId, "deposit", idempotencyKey, () => addFundsOnce(userId, amount))
+}
+
+async function addFundsOnce(userId: string, amount: string): Promise<ActionResult> {
 
   const cents = parseToCents(amount)
   if (cents === null || cents < 500)
@@ -71,8 +77,13 @@ export async function addFunds(amount: string): Promise<ActionResult> {
 }
 
 /** Saque para a chave Pix cadastrada, limitado ao saldo disponível. */
-export async function requestWithdrawal(amount: string): Promise<ActionResult> {
+export async function requestWithdrawal(amount: string, idempotencyKey?: string): Promise<ActionResult> {
   const userId = await getUserId()
+  // Mesma tentativa repetida (duplo clique, nova tentativa de rede) debita UMA vez: ver lib/idempotency.ts.
+  return withIdempotency(userId, "withdraw", idempotencyKey, () => requestWithdrawalOnce(userId, amount))
+}
+
+async function requestWithdrawalOnce(userId: string, amount: string): Promise<ActionResult> {
 
   const cents = parseToCents(amount)
   if (cents === null || cents < 1000)

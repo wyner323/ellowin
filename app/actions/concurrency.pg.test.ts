@@ -282,6 +282,68 @@ describe.skipIf(!URL_)("concorrência em Postgres real", () => {
     await expectMoneyBalanced()
   }, 120_000)
 
+  describe("idempotência: a mesma tentativa, repetida ao mesmo tempo, vale uma vez", () => {
+    const keyFor = (round: number, what: string) => `tentativa-${what}-rodada-${String(round).padStart(3, "0")}`
+
+    it("duplo clique em 'Confirmar compra' COM estoque de sobra: um pedido, um débito. Sem chave, o mesmo clique duplo criava dois", async () => {
+      for (let round = 0; round < ROUNDS; round++) {
+        await addUser(`i${round}`, { funds: 50_000 })
+        const { variantId } = await listing({ stock: 5 })
+        const key = keyFor(round, "compra")
+        const results = await Promise.all(Array.from({ length: 4 }, () => as(`i${round}`, () => purchase(variantId, 10_000, undefined, undefined, key))))
+        expect(results.every((r) => r.ok), `rodada ${round}: ${JSON.stringify(results)}`).toBe(true)
+        expect(new Set(results.map((r) => r.orderId)).size, `rodada ${round}`).toBe(1)
+        expect(await ordersOf(variantId), `rodada ${round}`).toHaveLength(1)
+        expect(await stockOf(variantId)).toBe(4)
+        const w = await one<{ availableCents: number; heldCents: number }>(`SELECT "availableCents", "heldCents" FROM "wallet" WHERE "userId" = $1`, [`i${round}`])
+        expect(w).toEqual({ availableCents: 40_000, heldCents: 10_000 })
+      }
+      await expectMoneyBalanced()
+    }, 120_000)
+
+    it("a prova de que a trava é a chave: o MESMO clique duplo SEM chave cria dois pedidos (o buraco que a chave fecha)", async () => {
+      await addUser("sem-chave", { funds: 50_000 })
+      const { variantId } = await listing({ stock: 5 })
+      const results = await Promise.all([as("sem-chave", () => purchase(variantId, 10_000)), as("sem-chave", () => purchase(variantId, 10_000))])
+      expect(results.filter((r) => r.ok)).toHaveLength(2)
+      expect(await ordersOf(variantId)).toHaveLength(2)
+    }, 60_000)
+
+    it("saque repetido ao mesmo tempo com saldo para todos: debita UMA vez", async () => {
+      for (let round = 0; round < ROUNDS; round++) {
+        await addUser(`w${round}`, { seller: true, pix: true, funds: 50_000 })
+        const key = keyFor(round, "saque")
+        const results = await Promise.all(Array.from({ length: 4 }, () => as(`w${round}`, () => requestWithdrawal("100,00", key))))
+        expect(results.every((r) => r.ok), `rodada ${round}: ${JSON.stringify(results)}`).toBe(true)
+        const w = await one<{ availableCents: number }>(`SELECT "availableCents" FROM "wallet" WHERE "userId" = $1`, [`w${round}`])
+        expect(w.availableCents, `rodada ${round}`).toBe(40_000)
+      }
+      await expectMoneyBalanced()
+    }, 120_000)
+
+    it("depósito repetido ao mesmo tempo: credita UMA vez", async () => {
+      for (let round = 0; round < ROUNDS; round++) {
+        await addUser(`d${round}`)
+        const key = keyFor(round, "deposito")
+        const results = await Promise.all(Array.from({ length: 4 }, () => as(`d${round}`, () => addFunds("100,00", key))))
+        expect(results.every((r) => r.ok), `rodada ${round}`).toBe(true)
+        const w = await one<{ availableCents: number }>(`SELECT "availableCents" FROM "wallet" WHERE "userId" = $1`, [`d${round}`])
+        expect(w.availableCents, `rodada ${round}`).toBe(10_000)
+      }
+      await expectMoneyBalanced()
+    }, 120_000)
+
+    it("chaves diferentes ao mesmo tempo continuam sendo compras diferentes (a trava não engole compra legítima)", async () => {
+      await addUser("legit", { funds: 50_000 })
+      const { variantId } = await listing({ stock: 5 })
+      const results = await Promise.all(["tentativa-legit-0000000A", "tentativa-legit-0000000B", "tentativa-legit-0000000C"].map((k) => as("legit", () => purchase(variantId, 10_000, undefined, undefined, k))))
+      expect(results.every((r) => r.ok)).toBe(true)
+      expect(await ordersOf(variantId)).toHaveLength(3)
+      expect(await stockOf(variantId)).toBe(2)
+      await expectMoneyBalanced()
+    }, 60_000)
+  })
+
   it("depósitos simultâneos não furam o teto de 24 horas (R$ 10.000)", async () => {
     await addUser("rico")
     const results = await Promise.all(Array.from({ length: 6 }, () => as("rico", () => addFunds("5000,00"))))

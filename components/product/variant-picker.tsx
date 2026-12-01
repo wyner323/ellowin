@@ -17,6 +17,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
+import { useIdempotencyKey } from "@/components/use-idempotency-key"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { BuyerField, PackIcon } from "@/lib/category-rules"
@@ -93,6 +94,8 @@ export function VariantPicker({
   const [error, setError] = useState<string | null>(null)
   const [needs, setNeeds] = useState<"email" | "profile" | null>(null)
   const [pending, start] = useTransition()
+  // Uma chave por tentativa de compra: duplo clique ou nova tentativa de rede viram UMA compra (lib/idempotency.ts).
+  const idempotency = useIdempotencyKey()
   const [info, setInfo] = useState<Record<string, string>>({})
   const [wantedQuantity, setWantedQuantity] = useState(1)
   const pathname = usePathname()
@@ -106,11 +109,13 @@ export function VariantPicker({
   const insufficient = selected ? availableCents < totalCents : false
 
   function buy() {
-    if (!selected) return
+    if (!selected || pending) return
     setError(null)
+    const key = idempotency.current()
 
     start(async () => {
-      const result = await purchase(selected.id, selected.priceCents, buyerFields.length > 0 ? info : undefined, quantity)
+      const result = await purchase(selected.id, selected.priceCents, buyerFields.length > 0 ? info : undefined, quantity, key)
+      idempotency.reset() // a tentativa terminou (deu certo ou foi recusada): a próxima, deliberada, usa outra chave
       if (!result.ok) {
         setError(result.error ?? "Não foi possível concluir a compra.")
         setNeeds(result.field === "email" || result.field === "profile" ? result.field : null)

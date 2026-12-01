@@ -16,6 +16,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
+import { useIdempotencyKey } from "@/components/use-idempotency-key"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -77,11 +78,16 @@ function CardHeader({
 function DepositCard() {
   const [amount, setAmount] = useState("")
   const [pending, start] = useTransition()
+  // Uma chave por tentativa: duplo envio ou nova tentativa de rede creditam UMA vez (lib/idempotency.ts).
+  const idempotency = useIdempotencyKey()
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
+    if (pending) return
+    const key = idempotency.current()
     start(async () => {
-      const result = await addFunds(amount)
+      const result = await addFunds(amount, key)
+      idempotency.reset()
       if (result.ok) {
         toast.success(result.message ?? "Operação concluída.")
         setAmount("")
@@ -132,6 +138,7 @@ function WithdrawCard({
 }) {
   const [amount, setAmount] = useState("")
   const [pending, start] = useTransition()
+  const idempotency = useIdempotencyKey()
 
   const cents = parseToCents(amount)
   const tooLow = cents !== null && cents < MIN_WITHDRAWAL_CENTS
@@ -139,8 +146,11 @@ function WithdrawCard({
   const valid = cents !== null && !tooLow && !tooHigh
 
   function confirm() {
+    if (pending) return
+    const key = idempotency.current()
     start(async () => {
-      const result = await requestWithdrawal(amount)
+      const result = await requestWithdrawal(amount, key)
+      idempotency.reset()
       if (result.ok) {
         toast.success(result.message ?? "Operação concluída.")
         setAmount("")

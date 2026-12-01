@@ -203,6 +203,10 @@ Anything a logged-in user can repeat has a cap through `hitRateLimit` (`lib/rate
 actions need one. Readers that feed every visit must not load a whole table to show a few rows: `getRealCards` pushes "for sale" and the
 limit into SQL, and `uniqueSlug` (`app/actions/products.ts`) resolves the next free slug in a single query.
 
+### Idempotency keys (purchase, withdrawal, deposit)
+
+`purchase(..., quantity?, idempotencyKey?)`, `requestWithdrawal(amount, idempotencyKey?)` and `addFunds(amount, idempotencyKey?)` run through `withIdempotency` (`lib/idempotency.ts`, table `idempotency_key`, migration 0016, PK user+action+key). The browser makes ONE key per ATTEMPT (`useIdempotencyKey`, `components/use-idempotency-key.ts`: the same key until the result arrives, then `reset()`), so a double click, a network retry or two tabs run the action ONCE and the copies get the SAME stored result (refusals are stored too; copies wait up to 10 s for the first run, else "em andamento"; an exception deletes the key so the person can retry, and waiting copies re-race the claim so only one reruns). Without a key the action behaves as before (tests and old callers); a malformed key is refused; without the table (migration pending) the action runs unprotected instead of failing, like the other recent tables. `purgeExpiredRows` deletes keys older than a day. The guard that matters is the unique claim, not the button's `pending` flag: `app/actions/concurrency.pg.test.ts` proves a 4-way double click with stock to spare makes ONE order with a key and TWO without. New repeatable money actions should take a key the same way.
+
 ### Hardening conventions
 
 `purchase` only shows the buyer the text of expected refusals (`PurchaseError` plus the wallet's "Saldo insuficiente"); any other exception goes to Sentry

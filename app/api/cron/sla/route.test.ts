@@ -225,7 +225,7 @@ describe("GET /api/cron/sla: o que ela faz", () => {
 
     const body = await (await call()).json()
 
-    expect(body.housekeeping).toEqual({ sessions: 1, verifications: 0, otps: 1 })
+    expect(body.housekeeping).toEqual({ sessions: 1, verifications: 0, otps: 1, idempotencyKeys: 0 })
     expect((await t.query(`SELECT "id" FROM "session"`)).rows.map((r) => r.id)).toEqual(["s-ok"])
   })
 
