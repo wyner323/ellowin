@@ -96,7 +96,7 @@ async function addUser(
   await t.query(`INSERT INTO "user" ("id", "name", "email", "emailVerified") VALUES ($1, $1, $1 || '@teste.dev', $2)`, [id, emailVerified])
   if (profile) {
     await t.query(
-      `INSERT INTO "profile" ("userId", "fullName", "cpf", "phone", "birthDate") VALUES ($1, $1, '52998224725', '11999999999', '1990-01-01')`,
+      `INSERT INTO "profile" ("userId", "fullName", "cpf", "phone", "birthDate") VALUES ($1, $1, lpad((hashtext($1) & 2147483647)::text, 11, '0'), '11999999999', '1990-01-01')`,
       [id],
     )
   }

@@ -76,13 +76,18 @@ beforeEach(async () => {
  * ------------------------------------------------------------------------ */
 
 const CPF = "52998224725"
+// Um CPF por pessoa (índice único no banco): quem vira vendedor no teste precisa de um CPF VÁLIDO e próprio, porque o documento do
+// cadastro tem que ser o do titular da conta. As demais contas derivam um CPF do id.
+const CPF_BY_USER: Record<string, string> = { ana: "52998224725", bia: "11144477735" }
+const maskCpf = (d: string) => `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`
 
 async function addUser(id: string, opts: { emailVerified?: boolean; phoneVerified?: boolean; profile?: boolean; cpf?: string } = {}) {
   await t.query(`INSERT INTO "user" ("id", "name", "email", "emailVerified") VALUES ($1, $1, $1 || '@teste.dev', $2)`, [id, opts.emailVerified ?? true])
   if (opts.profile !== false) {
     await t.query(
-      `INSERT INTO "profile" ("userId", "fullName", "cpf", "phone", "phoneVerified", "birthDate") VALUES ($1, $1, $2, '11999991111', $3, '01/01/1990')`,
-      [id, opts.cpf ?? CPF, opts.phoneVerified ?? true],
+      `INSERT INTO "profile" ("userId", "fullName", "cpf", "phone", "phoneVerified", "birthDate") VALUES ($1, $1, coalesce($2, lpad((hashtext($1) & 2147483647)::text, 11, '0')), '11999991111', $3, '01/01/1990')`,
+      // Um CPF por pessoa (índice único no banco): "ana" usa o CPF conhecido dos testes, as demais derivam o seu do id.
+      [id, opts.cpf ?? CPF_BY_USER[id] ?? null, opts.phoneVerified ?? true],
     )
   }
 }
@@ -120,9 +125,10 @@ const PIX = { pixKeyType: "cpf", pixKey: "529.982.247-25", bankHolder: "Ana Souz
 /** Cadastro completo até o fim, pelas próprias ações. */
 async function becomeSeller(userId = "ana") {
   holder.userId = userId
+  const own = maskCpf(CPF_BY_USER[userId] ?? CPF)
   expect((await saveStoreStep(STORE)).ok).toBe(true)
-  expect((await saveKycStep(KYC)).ok).toBe(true)
-  const result = await savePayoutStep(PIX)
+  expect((await saveKycStep({ ...KYC, documentNumber: own })).ok).toBe(true)
+  const result = await savePayoutStep({ ...PIX, pixKey: own })
   expect(result.ok, result.error).toBe(true)
 }
 

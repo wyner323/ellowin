@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { createTestDb, type TestDb } from "@/lib/test-db"
 import { isValidCpf } from "@/lib/validation"
 
@@ -27,6 +27,9 @@ const holder = vi.hoisted(() => ({
   emailSent: [] as { kind: "email" | "phone"; to: string; code: string }[],
   emailWorks: true,
   nextUser: 1,
+  /** Corridas: algo que acontece DENTRO do cadastro (depois da conferência de CPF/e-mail, antes da gravação do perfil). */
+  afterSignUp: null as null | ((userId: string) => Promise<void>),
+  signUpError: null as null | Error,
 }))
 
 vi.mock("@/lib/db", () => ({
@@ -49,11 +52,13 @@ vi.mock("@/lib/auth", () => ({
       },
       signUpEmail: async ({ body }: { body: { name: string; email: string; password: string } }) => {
         holder.signUpCalls.push(body)
+        if (holder.signUpError) throw holder.signUpError
         const exists = (await holder.pool.query(`SELECT 1 FROM "user" WHERE "email" = $1`, [body.email])).rows.length > 0
         if (exists) throw new Error("User already exists")
         const id = `u${holder.nextUser++}`
         await holder.pool.query(`INSERT INTO "user" ("id", "name", "email") VALUES ($1, $2, $3)`, [id, body.name, body.email])
         holder.passwords[body.email] = body.password
+        await holder.afterSignUp?.(id)
       },
       signInEmail: async ({ body }: { body: { email: string; password: string } }) => {
         holder.signInCalls.push({ email: body.email })
@@ -313,6 +318,40 @@ describe("registerUser: validação", () => {
   it("aceita a maioridade exata e os formatos com máscara", async () => {
     const result = await registerUser(validRegister({ birthDate: birthYearsAgo(18), phone: "11 99999-1111", cpf: "52998224725" }))
     expect(result.ok, result.error).toBe(true)
+  })
+})
+
+describe("registerUser: corrida de inscrições simultâneas (índices únicos do banco)", () => {
+  afterEach(() => {
+    holder.afterSignUp = null
+    holder.signUpError = null
+  })
+
+  it("o CPF é ocupado por outra inscrição ENTRE a conferência e a gravação: recusa com a mensagem do CPF e não deixa uma conta sem cadastro", async () => {
+    // A outra inscrição "vence": grava o perfil com o mesmo CPF enquanto esta ainda está criando a conta.
+    holder.afterSignUp = async () => {
+      await addBareUser("rival", "rival@teste.dev")
+      await addProfile("rival", CPF_A)
+    }
+    const result = await registerUser(validRegister())
+    expect(result).toMatchObject({ ok: false, field: "cpf" })
+    expect(await userByEmail("maria@teste.dev")).toBeUndefined() // a conta criada neste pedido foi removida
+    expect(await userCount()).toBe(1) // só a rival
+    expect((await profileOf("rival"))?.cpf).toBe(CPF_A.replace(/\D/g, ""))
+    expect(holder.emailSent).toHaveLength(0) // nenhum código foi mandado
+  })
+
+  it("o e-mail é ocupado na mesma corrida (violação do índice único): responde 'já existe uma conta', sem texto de erro do banco", async () => {
+    holder.signUpError = Object.assign(new Error('duplicate key value violates unique constraint "user_email_lower_unique_idx"'), { code: "23505" })
+    const result = await registerUser(validRegister())
+    expect(result).toMatchObject({ ok: false, field: "email", error: "Já existe uma conta com este email." })
+    expect(JSON.stringify(result)).not.toContain("user_email_lower_unique_idx")
+  })
+
+  it("sem corrida, o cadastro continua igual", async () => {
+    const result = await registerUser(validRegister())
+    expect(result.ok, result.error).toBe(true)
+    expect((await profileOf((await userByEmail("maria@teste.dev"))!.id))?.cpf).toBe(CPF_A.replace(/\D/g, ""))
   })
 })
 

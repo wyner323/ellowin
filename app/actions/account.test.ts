@@ -114,7 +114,7 @@ async function addUser(
     [id, opts.emailVerified ?? true, opts.displayName ?? null, opts.bio ?? null, opts.image ?? null, opts.banner ?? null, opts.accent ?? null, opts.role ?? "user"],
   )
   await t.query(
-    `INSERT INTO "profile" ("userId", "fullName", "cpf", "phone", "phoneVerified", "birthDate") VALUES ($1, 'Nome Legal ' || $1, '52998224725', '11999991111', true, '01/01/1990')`,
+    `INSERT INTO "profile" ("userId", "fullName", "cpf", "phone", "phoneVerified", "birthDate") VALUES ($1, 'Nome Legal ' || $1, CASE WHEN $1 = 'ana' THEN '52998224725' ELSE lpad((hashtext($1) & 2147483647)::text, 11, '0') END, '11999991111', true, '01/01/1990')`,
     [id],
   )
 }

@@ -127,7 +127,7 @@ beforeEach(async () => {
   await t.query(`SELECT setval(pg_get_serial_sequence('"order"', 'id'), 100)`)
   const person = async (id: string, name: string, display: string | null, role = "user", verified = true) => {
     await t.query(`INSERT INTO "user" ("id", "name", "email", "displayName", "role", "emailVerified") VALUES ($1, $2, $1 || '@teste.dev', $3, $4, $5)`, [id, name, display, role, verified])
-    await t.query(`INSERT INTO "profile" ("userId", "fullName", "cpf", "phone", "birthDate", "cpfVerified", "phoneVerified") VALUES ($1, $2, '52998224725', '11945678901', '01/01/1990', true, true)`, [id, name])
+    await t.query(`INSERT INTO "profile" ("userId", "fullName", "cpf", "phone", "birthDate", "cpfVerified", "phoneVerified") VALUES ($1, $2, lpad((hashtext($1) & 2147483647)::text, 11, '0'), '11945678901', '01/01/1990', true, true)`, [id, name])
   }
   await person("ana", "Ana Maria da Silva", "AnaGames")
   await person("comprador", "Carlos Pereira Lima", "CarlosPlay")

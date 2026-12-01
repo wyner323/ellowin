@@ -160,6 +160,11 @@ Atualizado em 2026-10-11. O que já foi entregue está no histórico do Git; aqu
   instante (a conversão é explícita em UTC). Pode ser aplicada antes ou depois do deploy: o código funciona nos dois estados. Em tabelas pequenas leva segundos;
   antes, se quiser, tire um backup/branch do Neon. Depois dela, uma máquina fora de UTC deixa de gravar e ler datas deslocadas.
 
+- [ ] **Aplicar a migração 0018 (e-mail e CPF únicos no banco)** com `pnpm db:migrate`. Ela só cria cada índice se NÃO houver duplicata já gravada; se houver, a
+  migração segue e imprime um WARNING com o comando exato. Para conferir antes (somente leitura) e depois:
+  `SELECT lower(email), count(*) FROM "user" GROUP BY 1 HAVING count(*) > 1;` e `SELECT cpf, count(*) FROM profile WHERE cpf IS NOT NULL GROUP BY 1 HAVING count(*) > 1;`
+  (contas de teste suas podem aparecer aqui). Para saber se os índices existem: `SELECT indexname FROM pg_indexes WHERE indexname IN ('profile_cpf_unique_idx','user_email_lower_unique_idx');`
+
 ## 5. Limpeza e ajustes de repositório
 
 - [ ] Apagar à mão a pasta vazia `.claude/worktrees/elated-goldstine-196bb8` (o OneDrive a mantém travada).

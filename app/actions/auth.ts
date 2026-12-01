@@ -161,7 +161,8 @@ export async function registerUser(input: {
     })
   } catch (err) {
     const message = err instanceof Error ? err.message : "Falha no cadastro"
-    if (/exist/i.test(message))
+    // "Já existe": a checagem do Better Auth, ou o índice único de e-mail do banco (user_email_lower_unique_idx) numa corrida.
+    if (/exist/i.test(message) || isUniqueViolation(err))
       return {
         ok: false,
         field: "email",
@@ -191,7 +192,7 @@ export async function registerUser(input: {
       .catch(() => {})
   }
 
-  await db
+  const insertedProfile = await db
     .insert(profile)
     .values({
       userId: created.id,
@@ -202,6 +203,14 @@ export async function registerUser(input: {
       cpfVerified: true,
     })
     .onConflictDoNothing()
+    .returning({ id: profile.id })
+
+  if (insertedProfile.length === 0) {
+    // O CPF foi ocupado por uma inscrição simultânea entre a conferência acima e esta gravação (índice único profile_cpf_unique_idx).
+    // A conta acabou de ser criada neste pedido, sem pedido nem dinheiro: é removida para não sobrar uma conta sem cadastro.
+    await db.delete(user).where(eq(user.id, created.id)).catch(() => {})
+    return { ok: false, field: "cpf", error: "Este CPF já está vinculado a uma conta Ellowin." }
+  }
 
   const otpResult = await issueOtp(created.id, "email", email)
 

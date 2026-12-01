@@ -76,7 +76,7 @@ afterAll(async () => {
 
 async function addUser(id: string, { seller = false, role = "user", emailVerified = true } = {}) {
   await t.query(`INSERT INTO "user" ("id", "name", "email", "emailVerified", "role") VALUES ($1, $1, $1 || '@teste.dev', $2, $3)`, [id, emailVerified, role])
-  await t.query(`INSERT INTO "profile" ("userId", "fullName", "cpf", "phone", "birthDate") VALUES ($1, $1, '52998224725', '11999999999', '1990-01-01')`, [id])
+  await t.query(`INSERT INTO "profile" ("userId", "fullName", "cpf", "phone", "birthDate") VALUES ($1, $1, lpad((hashtext($1) & 2147483647)::text, 11, '0'), '11999999999', '1990-01-01')`, [id])
   if (seller) await t.query(`INSERT INTO "seller_application" ("userId", "status", "storeName", "storeSlug") VALUES ($1, 'aprovado', 'Loja ' || $1, $1 || '-store')`, [id])
 }
 

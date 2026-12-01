@@ -98,7 +98,7 @@ async function addUser(id: string, role = "user") {
     [id, role],
   )
   await t.query(
-    `INSERT INTO "profile" ("userId", "fullName", "cpf", "phone", "birthDate") VALUES ($1, $1, '52998224725', '11999999999', '1990-01-01')`,
+    `INSERT INTO "profile" ("userId", "fullName", "cpf", "phone", "birthDate") VALUES ($1, $1, lpad((hashtext($1) & 2147483647)::text, 11, '0'), '11999999999', '1990-01-01')`,
     [id],
   )
 }

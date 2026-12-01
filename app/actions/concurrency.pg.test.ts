@@ -92,7 +92,7 @@ describe.skipIf(!URL_)("concorrência em Postgres real", () => {
 
   async function addUser(id: string, opts: { seller?: boolean; pix?: boolean; funds?: number; role?: string } = {}) {
     await q(`INSERT INTO "user" ("id", "name", "email", "emailVerified", "role") VALUES ($1, $1, $1 || '@teste.dev', true, $2)`, [id, opts.role ?? "user"])
-    await q(`INSERT INTO "profile" ("userId", "fullName", "cpf", "phone", "birthDate") VALUES ($1, $1, '52998224725', '11999999999', '1990-01-01')`, [id])
+    await q(`INSERT INTO "profile" ("userId", "fullName", "cpf", "phone", "birthDate") VALUES ($1, $1, lpad((hashtext($1) & 2147483647)::text, 11, '0'), '11999999999', '1990-01-01')`, [id])
     if (opts.seller) {
       await q(`INSERT INTO "seller_application" ("userId", "status", "storeSlug", "pixKey", "pixKeyType") VALUES ($1, 'aprovado', $1 || '-store', $2, 'cpf')`, [id, opts.pix ? "52998224725" : null])
     }

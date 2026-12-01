@@ -58,7 +58,7 @@ beforeEach(async () => {
   await t.query(`TRUNCATE "auth_attempt", "product_variant", "product", "seller_application", "profile", "user" RESTART IDENTITY CASCADE`)
   for (const [id, verified] of [["ana", true], ["bia", true], ["sem-email", false]] as const) {
     await t.query(`INSERT INTO "user" ("id", "name", "email", "emailVerified") VALUES ($1, $1, $1 || '@teste.dev', $2)`, [id, verified])
-    await t.query(`INSERT INTO "profile" ("userId", "fullName", "cpf", "phone", "birthDate") VALUES ($1, $1, '52998224725', '11999999999', '1990-01-01')`, [id])
+    await t.query(`INSERT INTO "profile" ("userId", "fullName", "cpf", "phone", "birthDate") VALUES ($1, $1, lpad((hashtext($1) & 2147483647)::text, 11, '0'), '11999999999', '1990-01-01')`, [id])
     await t.query(`INSERT INTO "seller_application" ("userId", "status", "storeSlug") VALUES ($1, 'aprovado', $1 || '-store')`, [id])
   }
 })

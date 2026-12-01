@@ -52,6 +52,9 @@ export const user = pgTable("user", {
   updatedAt: timestamp("updatedAt", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   uniqueIndex("user_display_name_unique_idx").on(sql`lower(${t.displayName})`).where(sql`${t.displayName} is not null`),
+  // O e-mail é gravado em minúsculas pelo app, mas a coluna `unique` diferencia caixa: um caminho que não passasse pelo app (Google,
+  // script, semente) poderia criar "Ana@x.com" ao lado de "ana@x.com". Migração 0018.
+  uniqueIndex("user_email_lower_unique_idx").on(sql`lower(${t.email})`),
 ])
 
 export const session = pgTable("session", {
@@ -116,7 +119,11 @@ export const profile = pgTable("profile", {
   cpfVerified: boolean("cpfVerified").notNull().default(false),
   createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updatedAt", { withTimezone: true }).notNull().defaultNow(),
-})
+}, (t) => [
+  // Um CPF, uma conta: o app já confere antes de gravar, mas a conferência sozinha deixa duas inscrições simultâneas passarem.
+  // Conta excluída (anonimizada) mantém o CPF pelo prazo legal, então o CPF dela continua ocupado. Migração 0018.
+  uniqueIndex("profile_cpf_unique_idx").on(t.cpf).where(sql`${t.cpf} is not null`),
+])
 
 export const sellerApplication = pgTable("seller_application", {
   id: serial("id").primaryKey(),
